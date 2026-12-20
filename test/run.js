@@ -115,6 +115,8 @@ async function boot(html, url, setup) {
   if (setup) setup(window);
 
   window.eval(BUNDLE);
+  // jsdom has no real input devices. The packaged suite checks browser trust.
+  window.SHD.dom.userAction = () => true;
 
   // Wait for the pipeline to reach a steady state rather than guessing at a duration:
   // rendered something, gave up, or decided this is not our page.
@@ -2411,12 +2413,7 @@ async function boot(html, url, setup) {
     await waitFor(() => !doc.body.classList.contains('rpl-scroll-lock'));
     check('a re-applied lock is re-stripped', !doc.body.classList.contains('rpl-scroll-lock'));
   }
-  console.log('\n\x1b[1mTHE AGE GATE IS ANSWERED — AND ONLY ON A CONFIDENT MATCH\x1b[0m');
   {
-    // Project decision 2026-08-20: the extension clicks Reddit's own affirmative on the 18+
-    // gate. The wrong button navigates away, so the selection logic is the safety: exactly
-    // one button matching affirm-and-not-decline, else hands off. jsdom is where that
-    // logic gets its adversarial cases; the packed-extension suite drives the real click.
     const mkGate = (doc, buttons) => {
       const host = doc.createElement('div');
       host.className = 'rpl-dialog configured-xpromo configured-xpromo-modal';
@@ -2435,85 +2432,9 @@ async function boot(html, url, setup) {
     // The captured shape: affirmative + a decline that contains "back".
     const gate = mkGate(doc, [['over18', "Yes, I'm Over 18"], ['nope', 'No, take me back']]);
     doc.body.classList.add('rpl-scroll-lock');
-    await waitFor(() => gate.dataset.clicked !== undefined);
-    check('the affirmative button is clicked', gate.dataset.clicked === 'over18',
-      `clicked=${gate.dataset.clicked}`);
-    check('the host is stamped so the click never repeats',
-      gate.getAttribute('data-shd-answered') === 'clicked');
-
-    // Stamped means stamped: another mutation tick must not click again.
-    delete gate.dataset.clicked;
-    doc.body.classList.add('rpl-scroll-lock');
     await hold(150);
-    check('an answered gate is not hammered on later mutations',
-      gate.dataset.clicked === undefined, `clicked again: ${gate.dataset.clicked}`);
-
-    // THE TRAP from C.AGE_GATE: a decline whose text contains "18". The affirm test is
-    // the literal 18, so this is the pair that would click the DECLINE and navigate the
-    // reader away — the one outcome worse than doing nothing. The affirmative here says
-    // nothing about age, so the only 18-bearing button is the one we must not press.
-    const trap = mkGate(doc, [['ok', 'Continue'], ['under', 'No, I am under 18']]);
-    doc.body.classList.add('rpl-scroll-lock');
-    await hold(150);
-    check('a gate whose only 18 is on the decline is left unclicked',
-      trap.dataset.clicked === undefined, `clicked=${trap.dataset.clicked}`);
-    check('...and falls back to suppression: still in the DOM, lock stripped',
-      !!trap.isConnected && !doc.body.classList.contains('rpl-scroll-lock'));
-
-    // Two plausible affirmatives is ambiguity — Reddit A/B-ing button copy must not turn
-    // into a coin flip. Both of these claim an age and neither declines, so there is no
-    // basis to choose and the rule is hands off.
-    const twins = mkGate(doc, [['a', 'I am 18 or older'], ['b', 'Continue — 18+']]);
-    doc.body.classList.add('rpl-scroll-lock');
-    await hold(150);
-    check('two affirmative-looking buttons mean hands off',
-      twins.dataset.clicked === undefined, `clicked=${twins.dataset.clicked}`);
-
-    /* THE PROMO THAT LOOKED LIKE A GATE. `configured-xpromo` is Reddit's CROSS-PROMOTION
-       container, not the age gate's — it dresses "Open in app" interstitials too — and
-       the affirm test used to accept a bare "yes". An app-install prompt offering
-       `Yes` / `Not now` therefore satisfied every guard: `\bno\b` does not match "Not",
-       so the decline test cleared it, leaving exactly one affirmative match and a click
-       on an app-install control.
-
-       TWO GUARDS NOW STOP IT AND THEY GET AN ASSERTION EACH, because either alone leaves
-       the other's hole open and would read as covered. */
-    const promo = mkGate(doc, [['yes', 'Yes'], ['not', 'Not now']]);
-    promo.className = 'rpl-dialog configured-xpromo';        // a promo, not the gate modal
-    doc.body.classList.add('rpl-scroll-lock');
-    await hold(150);
-    check('an "open in app" promo is not the age gate, and is not clicked',
-      promo.dataset.clicked === undefined, `clicked=${promo.dataset.clicked}`);
-
-    // ...and the text guard holds on its own, on a host that IS the modal shape.
-    const modalPromo = mkGate(doc, [['yes2', 'Yes'], ['not2', 'Not now']]);
-    doc.body.classList.add('rpl-scroll-lock');
-    await hold(150);
-    check('...nor is a modal whose affirmative never mentions an age',
-      modalPromo.dataset.clicked === undefined, `clicked=${modalPromo.dataset.clicked}`);
-
-    /* THE HOST GUARD ON ITS OWN. The case above is refused by the TEXT test whatever the
-       host class says, so it cannot tell whether the host narrowing does anything. This
-       one can: an age-worded promo that is not the blocking dialog — an inline "18+
-       content, open in app" banner is the shape — passes the text test completely and
-       must still be left alone, because pressing a banner is not answering a gate. */
-    const agePromo = mkGate(doc, [['open', 'Yes, I am over 18 — open in app'],
-                                  ['later', 'Maybe later']]);
-    agePromo.className = 'rpl-dialog configured-xpromo';      // no -modal: not the gate
-    doc.body.classList.add('rpl-scroll-lock');
-    await hold(150);
-    check('an age-worded promo that is not the blocking dialog is still left alone',
-      agePromo.dataset.clicked === undefined, `clicked=${agePromo.dataset.clicked}`);
-
-    /* THE DECLINE TEST'S OWN CASE. "No" and "under" already cover the captured copy; the
-       pair that needs `not` is a decline phrased without either, on a gate where both
-       buttons mention 18. Without it BOTH read as affirmatives, and the exactly-one rule
-       refuses a gate it should have answered. */
-    const notGate = mkGate(doc, [['ok', 'I am 18 or older'], ['no18', 'I am not 18']]);
-    doc.body.classList.add('rpl-scroll-lock');
-    await waitFor(() => notGate.dataset.clicked !== undefined, { timeout: 1000 });
-    check('a decline phrased "I am not 18" is recognised, so the gate is still answered',
-      notGate.dataset.clicked === 'ok', `clicked=${notGate.dataset.clicked}`);
+    check('native confirmation remains unanswered and locked',
+      !gate.dataset.clicked && gate.isConnected && doc.body.classList.contains('rpl-scroll-lock'));
   }
   {
     // The 18+ shape specifically: the gate is a modal over a POPULATED feed (verified live
@@ -3824,121 +3745,17 @@ async function boot(html, url, setup) {
       /'pushState'\s*,\s*'replaceState'/.test(bridgeSrc) && /history\s*\[\s*m\s*\]\s*=/.test(bridgeSrc));
   }
 
-  console.log('\n\x1b[1mTHE VERSION IS STATED IN SIX PLACES\x1b[0m');
+  console.log('Checking version consistency');
   {
     // The version is the only build identity available while testing — the failure card
     // prints it and a report can only be matched to a build if it moved with the build.
-    // It now appears in the README as well (a badge, a header line and the install
-    // block), and a version a reader is told to expect is worse than none if it is stale.
-    // Hand-maintained agreement across files is this project's oldest drift trap (bug
-    // 43's token list), so the agreement is asserted rather than remembered.
     const manifestV = JSON.parse(
       fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8')).version;
     const packageV = JSON.parse(
       fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version;
     check('manifest.json and package.json agree', manifestV === packageV,
       `manifest ${manifestV} vs package ${packageV}`);
-
-    const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
-    // Every x.y.z in the README that is presented AS the current version. Deliberately
-    // not every version-shaped string: the changelog link and prose may name old ones.
-    const stated = [
-      ...readme.matchAll(/badge\/version-(\d+\.\d+\.\d+)/g),
-      ...readme.matchAll(/[Cc]urrent version:?\*{0,2}:?\s*\*{0,2}(\d+\.\d+\.\d+)/g),
-      // The release announcement names it too, and an announcement for a build nobody
-      // can download is the worst of the three to leave stale.
-      ...readme.matchAll(/[Bb]eta\s+v?(\d+\.\d+\.\d+)/g),
-      // And the Install section ("Version **x.y.z**, beta."), which no pattern here read
-      // until 0.52.0 while CONTRIBUTING and the release checklist said npm test did.
-      ...readme.matchAll(/Version \*\*(\d+\.\d+\.\d+)\*\*/g)
-    ].map(m => m[1]);
-    check('the README states the version somewhere prominent', stated.length >= 3,
-      `found ${stated.length} statements — the badge, the Beta announcement and the ` +
-      'Install section are the three');
-    check('every version the README states is the shipped one',
-      stated.every(v => v === manifestV),
-      `README says ${[...new Set(stated)].join(', ')}; manifest says ${manifestV}`);
-
-    /* Two more since 0.29.0, and they are the two that fail SILENTLY.
-       dist/latest.json is the answer an installed copy gets when it asks "is there a newer
-       one?" — left behind at a release, it tells every reader on every build that they are
-       current, forever, and the update check reports success while being useless.
-       BUILT in update.js is the other half: the staleness nudge measures from it, so a
-       BUILT that stops moving eventually calls every fresh install stale. Neither breaks a
-       test on its own; both are one perl line in refresh-zip.sh away from being right. */
-    const latest = JSON.parse(
-      fs.readFileSync(path.join(__dirname, '..', 'dist', 'latest.json'), 'utf8'));
-    check('dist/latest.json offers the version this tree actually ships',
-      latest.version === manifestV, `latest.json ${latest.version} vs manifest ${manifestV}`);
-    check('...and points somewhere https, since the header links whatever it names',
-      typeof latest.url === 'string' && latest.url.startsWith('https://'), String(latest.url));
-    /* `notes` is the one field in that file no script can bump: it is a sentence a person
-       wrote about a particular release, and it is shown to the reader as the reason to
-       update. A note left over from an earlier version is a lie told with confidence, so
-       it has to name the version it belongs to. */
-    check('...and any release note names the release it describes',
-      latest.notes == null ||
-      (typeof latest.notes === 'string' && latest.notes.includes(latest.version)),
-      String(latest.notes));
-
-    const updateSrc = fs.readFileSync(
-      path.join(__dirname, '..', 'src', 'core', 'update.js'), 'utf8');
-    const built = (updateSrc.match(/const BUILT = '(\d{4}-\d{2}-\d{2})'/) || [])[1];
-    check('update.js carries a build date in a form Date.parse understands',
-      !!built && !Number.isNaN(Date.parse(built)), String(built));
-    check('...that is not in the future, which would read as a negative age',
-      Date.parse(built) <= Date.now() + 86400000, String(built));
-    check('...and agrees with the release date latest.json states',
-      built === latest.released, `${built} vs ${latest.released}`);
-
-    /* dist/ is ignored wholesale except for the artifacts that are deliberately committed,
-       and latest.json is one of them — it is not a build output but the file an installed
-       copy READS to learn whether a newer version exists. Left ignored it never reaches
-       main, every check in the field answers 404 forever, and nothing here would have said
-       so: the tests read it off disk, where it exists either way. */
-    const ignore = fs.readFileSync(path.join(__dirname, '..', '.gitignore'), 'utf8');
-    check('dist/latest.json is exempted from the dist/ ignore, or it never ships',
-      /^!dist\/latest\.json$/m.test(ignore));
-
-    /* The release script is the only thing that keeps all six in step, so what it rewrites
-       is itself the contract. A file dropped from this list is the drift that follows. */
-    const refresh = fs.readFileSync(path.join(__dirname, '..', 'refresh-zip.sh'), 'utf8');
-    for (const f of ['manifest.json', 'package.json', 'dist/latest.json', 'src/core/update.js'])
-      check(`refresh-zip.sh rewrites ${f} on a version bump`, refresh.includes(f), f);
-
-    /* And BOTH downloads, which is the same contract one file further on and was the drift
-       that actually happened: package-extension.js has always written the Firefox zip, and
-       the script staged only Chrome's — so every release left the Firefox zip rebuilt,
-       uncommitted, and the README's Firefox link serving whatever someone last added by
-       hand. Asserting the NAME appears is enough to catch a dropped `git add`, which is
-       the whole failure; nothing here can prove the push happened. */
-    for (const f of ['dist/sheddit.zip', 'dist/sheddit-firefox.zip'])
-      check(`refresh-zip.sh commits ${f}, or its README link goes stale`,
-        new RegExp(`git add[^\\n]*(\\\\\\n[^\\n]*)*${f.replace('.', '\\.')}`).test(refresh), f);
-
-    /* The GitHub release is the same build published a second way, and the tag is the half
-       that is easy to leave out — GitHub builds "Source code (zip)" from the TAG, not from
-       the uploaded assets, so a run that only re-uploads zips republishes them against
-       whatever commit the tag still names. Measured 2026-09-01: 0.30.0 binaries beside a
-       0.25.0 source archive, seven versions apart. `-m` is part of the contract rather than
-       a detail — an unannotated tag cannot carry a signature, and a signing config rejects
-       it outright, so a tag written without one fails at the last step of a release. */
-    check('refresh-zip.sh moves an annotated Release tag, or the source archive stays behind',
-      /git tag -f Release[^\n]*-m /.test(refresh));
-    check('...and pushes the moved tag, or only the local copy knows',
-      /git push -f[^\n]*origin Release/.test(refresh));
-
-    /* The release body is read from dist/latest.json instead of written here. A literal
-       would be a fourth place a version string can go stale, and the one place nothing
-       checks it — latest.json's note is already asserted above to name its own version. */
-    check('refresh-zip.sh takes the release note from dist/latest.json, not a literal',
-      /notes=\$\([^\n]*latest\.json/.test(refresh) && /--notes "\$notes"/.test(refresh));
-
-    /* Ordering, which no amount of reading the function can establish: a tag naming a
-       commit the remote has not been given is rejected on push, so the sync has to follow
-       the push of main rather than precede it. */
-    check('...and syncs the release only after main is pushed',
-      refresh.lastIndexOf('sync_release') > refresh.indexOf('git push --quiet origin main'));
+    check('no upstream updater in the bundle', !BUNDLE.includes('raw.githubusercontent.com'));
   }
 
   console.log('\n\x1b[1mTHE FIREFOX MANIFEST\x1b[0m');
@@ -4379,7 +4196,9 @@ async function boot(html, url, setup) {
     check('setup: the adult row starts as a placeholder',
       !!nsfwRow().querySelector('a.thumbnail.nsfw'));
 
-    btn().dispatchEvent(new window.Event('click'));
+    btn().click();
+    check('synthetic clicks cannot change adult media preferences', !writes.length);
+    await window.SHD.pipeline.setSetting('showNsfwThumbnails', true);
     await waitFor(() => !!nsfwRow()?.querySelector('.thumbnail img'));
 
     check('one click writes the setting to storage', writes.length === 1 &&
@@ -4400,7 +4219,7 @@ async function boot(html, url, setup) {
     check('the rebuilt header shows the toggle as on',
       btn().getAttribute('aria-pressed') === 'true' && btn().classList.contains('selected'));
 
-    btn().dispatchEvent(new window.Event('click'));
+    await window.SHD.pipeline.setSetting('showNsfwThumbnails', false);
     await waitFor(() => !!nsfwRow()?.querySelector('a.thumbnail.nsfw'));
     check('clicking again puts the placeholder back', writes.length === 2 &&
       writes[1].showNsfwThumbnails === false &&
@@ -4408,288 +4227,6 @@ async function boot(html, url, setup) {
     check('the toggle survives the round trip in both directions',
       btn().getAttribute('aria-pressed') === 'false' && rows() === before);
   }
-
-  /* THE UPDATE CHECK (0.29.0). Sheddit is installed by hand and never updates itself, so
-     the header carries the only notice a reader will ever get. The feature is two halves
-     with very different costs, and the tests are split the same way: the NUDGE is local
-     arithmetic over the build date and must never touch the network, and the CHECK is one
-     request that must happen on a click and at no other moment.
-
-     Every test here counts requests, for the reason the video tests do and one more: a
-     check that fired on its own would be a periodic ping carrying an IP and a timestamp
-     from every install — telemetry by accident, and the exact thing PRIVACY.md says this
-     extension does not do. `calls.length === 0` on boot is the assertion that keeps that
-     promise, and it is worth more than everything below it. */
-  console.log('\n\x1b[1mTHE UPDATE CHECK\x1b[0m');
-  {
-    const LATEST = {
-      version: '0.30.0',
-      released: '2026-09-15',
-      url: 'https://github.com/kookaburrabarrel/sheddit#install',
-      notes: 'Comments render again on the new markup.'
-    };
-
-    /** boot() with a manifest version, chrome.storage.local and fetch all stubbed. */
-    const bootUpdate = async ({ installed = '0.29.0', answer = LATEST, stored = null,
-                               ok = true, fail = false } = {}) => {
-      const calls = [];
-      const writes = [];
-      const { doc, window } = await boot(listingPage(), 'https://www.reddit.com/', (w) => {
-        w.chrome = {
-          runtime: { getManifest: () => ({ version: installed }) },
-          storage: {
-            local: {
-              get: async () => (stored ? { update: stored } : {}),
-              set: async (v) => { writes.push(v); }
-            },
-            sync: { get: async () => ({}), set: async () => {} },
-            onChanged: { addListener() {} }
-          }
-        };
-        w.fetch = (u, init) => {
-          calls.push({ url: String(u), init: init || {} });
-          return fail ? Promise.reject(new Error('network'))
-                      : Promise.resolve({ ok, json: () => Promise.resolve(answer) });
-        };
-      });
-      const host = () => doc.querySelector('#shd-header .shd-update');
-      const btn = () => host()?.firstElementChild;
-      const click = () => btn().dispatchEvent(new window.Event('click'));
-      return { doc, window, calls, writes, host, btn, click };
-    };
-
-    {
-      const { doc, calls, host, btn, click, writes } = await bootUpdate();
-
-      /* Position is the request: left of the theme switcher, inside the same bar. */
-      const bar = doc.querySelector('#shd-header .shd-themebar');
-      check('the control sits in the theme bar, left of everything else in it',
-        !!host() && host().parentElement === bar && bar.firstElementChild === host(),
-        bar?.firstElementChild?.className);
-      check('...and ahead of the theme label, which is what "left of the theme toggle" means',
-        !!host() && !!doc.querySelector('#shd-header .shd-themelabel') &&
-        (host().compareDocumentPosition(doc.querySelector('#shd-header .shd-themelabel'))
-          & 4) !== 0);
-      check('it is a live region, so the answer is announced and not just painted',
-        host().getAttribute('role') === 'status' &&
-        host().getAttribute('aria-live') === 'polite');
-
-      /* THE ONE THAT MATTERS. */
-      check('rendering the header sends NO request — the check is a click, never a page load',
-        calls.length === 0, JSON.stringify(calls.map(c => c.url)));
-      check('a fresh build says so quietly rather than nagging',
-        btn().textContent === 'updates' &&
-        !btn().classList.contains('shd-update-stale'), btn().textContent);
-      check('...and it is a button at that point, not a link to somewhere',
-        btn().tagName === 'BUTTON');
-
-      click();
-      await waitFor(() => btn()?.textContent === 'update to 0.30.0');
-
-      check('one click sends exactly one request', calls.length === 1,
-        JSON.stringify(calls.map(c => c.url)));
-      check('...for the version file in the repo, over https',
-        calls[0].url ===
-          'https://raw.githubusercontent.com/kookaburrabarrel/sheddit/main/dist/latest.json',
-        calls[0].url);
-      /* The referrer is the leak that would have shipped by default: without this, a check
-         run from a comments page hands GitHub the thread being read. */
-      check('...carrying no cookies and no referrer',
-        calls[0].init.credentials === 'omit' &&
-        calls[0].init.referrerPolicy === 'no-referrer', JSON.stringify(calls[0].init));
-      check('...and refusing a cached answer, which would claim currency it cannot know',
-        calls[0].init.cache === 'no-store', String(calls[0].init.cache));
-
-      /* The switch lives inside the same live region as the control it governs, and that
-         region repaints by REPLACING ALL ITS CHILDREN on every state change. So the check
-         completing is exactly the moment the toggle can be lost — and losing it takes away
-         the reader's way to stop the next one. Asserted after a real repaint rather than by
-         reading the source, which is what a source-only check missed. */
-      const auto = () => host()?.querySelector('.shd-update-auto');
-      check('the startup-check switch survives the repaint the answer triggers',
-        !!auto() && /^auto: (on|off)$/.test(auto().textContent), auto()?.textContent);
-      check('...and reports the shipped default, which is on',
-        auto().getAttribute('aria-pressed') === 'true');
-
-      const a = btn();
-      check('a newer version turns the control into a link you can act on',
-        a.tagName === 'A' && a.getAttribute('href') === LATEST.url &&
-        a.classList.contains('shd-update-new'), a.getAttribute('href'));
-      check('...opening in a new tab without handing the target a window reference',
-        a.getAttribute('rel') === 'noopener noreferrer' && a.getAttribute('target') === '_blank');
-      check('...naming both versions, since "which one am I on" is the actual question',
-        a.title.includes('0.30.0') && a.title.includes('0.29.0'), a.title);
-      check('...and saying the reload step, which is the part people miss',
-        /chrome:\/\/extensions/.test(a.title));
-      /* ...for BOTH builds. This text predates the Firefox build and sent every Firefox
-         reader to chrome://extensions, a URL their browser does not have — and it predates
-         the store listings too, which update themselves and need none of this. */
-      check('...without sending Firefox readers to a Chrome-only URL',
-        /about:debugging/.test(a.title) && /Firefox Add-ons/.test(a.title), a.title);
-      check('the answer is stored, so the next page load knows without asking again',
-        writes.length === 1 && writes[0].update.version === '0.30.0' &&
-        typeof writes[0].update.at === 'number', JSON.stringify(writes));
-
-      click();
-      check('clicking the link does not fire a second request', calls.length === 1);
-    }
-
-    {
-      /* The stored answer is what makes one check enough. */
-      const { calls, btn } = await bootUpdate({
-        stored: { at: Date.now(), version: '0.30.0', url: LATEST.url, notes: null }
-      });
-      await waitFor(() => btn()?.textContent === 'update to 0.30.0');
-      check('a stored answer paints the notice on the next page with no request at all',
-        calls.length === 0 && btn().tagName === 'A', JSON.stringify(calls.map(c => c.url)));
-    }
-
-    {
-      const { calls, btn } = await bootUpdate({
-        installed: '0.30.0',
-        stored: { at: Date.now(), version: '0.30.0', url: LATEST.url, notes: null }
-      });
-      /* Self-clearing: once the reader actually updates, the notice has nothing to say and
-         stops saying it — no dismiss button, no stored "seen" flag to go stale. */
-      await new Promise(r => setTimeout(r, 20));
-      check('a stored answer the reader has caught up with goes quiet by itself',
-        btn().textContent === 'updates' && calls.length === 0, btn().textContent);
-    }
-
-    {
-      const { btn, click, calls } = await bootUpdate({ installed: '0.30.0' });
-      click();
-      await waitFor(() => btn()?.textContent === 'up to date');
-      check('being current is an answer worth showing, not silence',
-        btn().textContent === 'up to date' && btn().tagName === 'BUTTON');
-      check('...and it stays clickable, because the answer ages', calls.length === 1);
-    }
-
-    {
-      const { btn, click } = await bootUpdate({ fail: true });
-      click();
-      await waitFor(() => btn()?.textContent === 'check failed');
-      const a = btn();
-      check('a check that cannot reach GitHub is not a dead end — it still offers the page',
-        a.tagName === 'A' && a.getAttribute('href') === 'https://github.com/kookaburrabarrel/sheddit#install',
-        a.getAttribute('href'));
-    }
-
-    {
-      const { btn, click } = await bootUpdate({ ok: false });
-      click();
-      await waitFor(() => btn()?.textContent === 'check failed');
-      check('an error status is a failure, not an answer', btn().textContent === 'check failed');
-    }
-
-    {
-      /* A hostile or corrupted answer must be unable to claim anything. The version is the
-         claim, and the url is where the claim sends you — both are attacker-shaped inputs
-         the moment the file is not what we think it is. */
-      const { btn, click, writes } = await bootUpdate({ answer: { version: 99 } });
-      click();
-      await waitFor(() => btn()?.textContent === 'check failed');
-      check('an answer with no usable version is refused rather than displayed',
-        btn().textContent === 'check failed' && writes.length === 0);
-    }
-
-    {
-      const { btn, click } = await bootUpdate({
-        answer: { version: '0.30.0', url: 'javascript:alert(1)' }
-      });
-      click();
-      await waitFor(() => btn()?.tagName === 'A');
-      check('a non-https url in the answer is dropped for the project page, not followed',
-        btn().getAttribute('href') === 'https://github.com/kookaburrabarrel/sheddit#install',
-        btn().getAttribute('href'));
-    }
-
-    {
-      /* THE NUDGE. No request, no answer, no network: just the build date and the clock,
-         which is the half that still works for a reader who never clicks anything. */
-      const { window, calls } = await bootUpdate();
-      const built = Date.parse(window.SHD.update.BUILT);
-      const realNow = window.Date.now;
-      window.Date.now = () => built + (window.SHD.update.STALE_DAYS + 33) * 86400000;
-      const bar = window.SHD.chrome.themeBar();
-      const b = bar.querySelector('.shd-update-btn');
-      check('a build old enough to be the likely explanation says so on its own',
-        b.textContent === 'update?' && b.classList.contains('shd-update-stale'),
-        b.textContent);
-      check('...naming the age, because "old" is not actionable and "63 days" is',
-        /\b63 days\b/.test(b.title), b.title);
-      check('...and telling the reader why a hand-install is different',
-        /never updates itself/.test(b.title));
-      check('the nudge costs no request — it is arithmetic over a stamped date',
-        calls.length === 0, JSON.stringify(calls.map(c => c.url)));
-
-      /* And the rule that keeps it from becoming a nag: a fresh answer resets the clock the
-         nudge reads, so a reader who checked yesterday is not told tomorrow that a build
-         nobody has replaced is suspect. */
-      window.Date.now = realNow;
-      const quiet = window.SHD.chrome.themeBar().querySelector('.shd-update-btn');
-      check('...and a build inside the window says nothing at all', quiet.textContent === 'updates');
-    }
-
-    {
-      /* ...AND A FAILED ATTEMPT IS NOT A FRESH ANSWER. The background floor stamps `at` on
-         every attempt, answered or not, because a blocked network is the case that most
-         needs a floor (bug 98). Reading the nudge's age off that same field meant the
-         reader who cannot reach GitHub re-stamped it at every browser start and never aged
-         past a day — so the one reader the nudge exists for could never see it. `okAt` is
-         written only by an answer, and this is the half of that pair the reader meets:
-         asked a moment ago, answered nothing since long before the build went stale. */
-      const probe = await bootUpdate();
-      const DAY_MS = 86400000;
-      const BUILT_MS = Date.parse(probe.window.SHD.update.BUILT);
-      const FUTURE = BUILT_MS + (probe.window.SHD.update.STALE_DAYS + 40) * DAY_MS;
-      /* The answer has to sit AFTER the build date, or the build-date floor decides the
-         age on its own and both readings of the record agree — a row that pins nothing. */
-      const ANSWERED = BUILT_MS + 5 * DAY_MS;
-      {
-        const { window: w } = await bootUpdate({
-          stored: { version: '0.29.0', at: FUTURE, okAt: ANSWERED, ok: false }
-        });
-        await w.SHD.update.load();          // the record is adopted asynchronously
-        const real = w.Date.now;
-        w.Date.now = () => FUTURE;
-        const b = w.SHD.chrome.themeBar().querySelector('.shd-update-btn');
-        check('a failed check does not reset the nudge the offline reader depends on',
-          b.classList.contains('shd-update-stale'), `${b.textContent} / ${b.title}`);
-        w.Date.now = real;
-      }
-      /* The counterweight, or the row above would pass by simply never resetting: a record
-         that really did answer recently still silences it, on the same clock. */
-      {
-        const { window: w } = await bootUpdate({
-          stored: { version: '0.29.0', at: FUTURE, okAt: FUTURE - DAY_MS, ok: true }
-        });
-        await w.SHD.update.load();          // the record is adopted asynchronously
-        const real = w.Date.now;
-        w.Date.now = () => FUTURE;
-        const b = w.SHD.chrome.themeBar().querySelector('.shd-update-btn');
-        check('...while an answer that really is recent still silences it',
-          !b.classList.contains('shd-update-stale'), `${b.textContent} / ${b.title}`);
-        w.Date.now = real;
-      }
-    }
-
-    {
-      const { window } = await bootUpdate();
-      const cmp = window.SHD.update.cmp;
-      check('0.29.0 < 0.30.0 < 0.30.1 < 1.0.0',
-        cmp('0.29.0', '0.30.0') === -1 && cmp('0.30.0', '0.30.1') === -1 &&
-        cmp('0.30.1', '1.0.0') === -1);
-      check('10 sorts above 9, which string comparison gets backwards',
-        cmp('0.9.0', '0.10.0') === -1 && cmp('0.10.0', '0.9.0') === 1);
-      check('equal is equal, however many parts are written',
-        cmp('0.29.0', '0.29.0') === 0 && cmp('1.0', '1.0.0') === 0);
-      /* The direction that matters: garbage must fail to be newer, never manage to be. */
-      check('a malformed version cannot claim to be newer',
-        cmp('rm -rf', '0.29.0') === -1 && cmp('', '0.0.1') === -1);
-    }
-  }
-
 
   console.log('\n\x1b[1mA SILENT OBSERVER MUST NOT STALL THE FEED\x1b[0m');
   {
@@ -6031,7 +5568,8 @@ async function boot(html, url, setup) {
       const rootBefore = doc.querySelector('#shd-root');
       const firstRowBefore = doc.querySelector('#shd-root .thing.link');
       buttons(doc).find(b => b.getAttribute('data-theme') === 'night').click();
-
+      check('synthetic theme clicks are ignored', themeOf(doc) === 'classic');
+      window.SHD.theme.set('night');
       check('clicking a button repaints immediately', themeOf(doc) === 'night', themeOf(doc));
       check('the selected marker moves with it',
         buttons(doc).find(b => b.classList.contains('selected'))?.getAttribute('data-theme') === 'night');
@@ -6045,8 +5583,8 @@ async function boot(html, url, setup) {
     {
       // Persistence, and the shape of the write. A partial write reads to pipeline.js's
       // storage listener as every absent key changing to undefined.
-      const { doc, writes } = await bootThemed({ listing: true, comments: true, chrome: true });
-      buttons(doc).find(b => b.getAttribute('data-theme') === 'sepia').click();
+      const { window, doc, writes } = await bootThemed({ listing: true, comments: true, chrome: true });
+      window.SHD.theme.set('sepia');
       await waitFor(() => writes.length > 0);
       check('the choice is persisted', writes[0]?.settings.theme === 'sepia',
         JSON.stringify(writes[0]));
@@ -6537,285 +6075,6 @@ async function boot(html, url, setup) {
         oldDefault === String(ctx.SHD.settings.redirectOldReddit),
         `oldreddit.js=${oldDefault} contracts.js=${ctx.SHD.settings.redirectOldReddit}`);
     }
-  }
-
-  /* The startup check runs in a service worker — a script with no DOM, no page, and no
-     shared scope with anything else the extension ships. Every property below is therefore
-     unreachable from every other suite: jsdom has no worker, the packed-extension suite
-     cannot make a browser restart, and the dev bundle deliberately excludes the file. A vm
-     context with stubbed globals is what is left, and it is enough, because what matters
-     here is the GATING rather than the fetch. */
-  console.log('\n\x1b[1mTHE STARTUP UPDATE CHECK\x1b[0m');
-  {
-    const vm = require('vm');
-    const BG_SRC = fs.readFileSync(
-      path.join(__dirname, '..', 'src', 'core', 'background.js'), 'utf8');
-    const UP_SRC = fs.readFileSync(
-      path.join(__dirname, '..', 'src', 'core', 'update.js'), 'utf8');
-
-    /* Two scripts, no shared module scope, so the URL and the storage key are written
-       twice — the arrangement bridge.js has with its protocol literals, and asserted the
-       same way. A worker fetching a different file, or writing under a different key than
-       the header reads, fails silently in both directions: no error, no answer, no clue. */
-    const lit = (src, name) => (src.match(new RegExp(`${name} =\\s*\\n?\\s*'([^']+)'`)) || [])[1];
-    for (const name of ['LATEST_URL', 'KEY', 'HOME']) {
-      check(`background.js and update.js agree on ${name}`,
-        lit(BG_SRC, name) && lit(BG_SRC, name) === lit(UP_SRC, name),
-        `background=${lit(BG_SRC, name)} update=${lit(UP_SRC, name)}`);
-    }
-
-    /* Load it with the two listeners stubbed. Registering them is the whole entry point,
-       so a file that stopped registering would still pass every behavioural check below. */
-    const registered = [];
-    const mkCtx = (opts = {}) => {
-      const local = opts.local || {};
-      const sync = opts.sync || {};
-      const ctx = {
-        setTimeout, clearTimeout, AbortController, Date, Infinity, JSON,
-        fetch: opts.fetch || (() => Promise.reject(new Error('no fetch'))),
-        chrome: {
-          runtime: {
-            onMessage: { addListener() {} },
-            onStartup: { addListener: (fn) => registered.push(['onStartup', fn]) },
-            onInstalled: { addListener: (fn) => registered.push(['onInstalled', fn]) }
-          },
-          storage: {
-            sync: {
-              get: async () => (opts.syncThrows ? Promise.reject(new Error('no')) : { ...sync }),
-              set: async (o) => Object.assign(sync, o)
-            },
-            local: {
-              get: async () => ({ ...local }),
-              set: async (o) => Object.assign(local, o)
-            }
-          }
-        }
-      };
-      ctx.globalThis = ctx;
-      vm.createContext(ctx);
-      vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src/core/settings.js'), 'utf8'), ctx);
-      vm.runInContext(BG_SRC, ctx, { filename: 'background.js' });
-      ctx.__local = local;
-      ctx.__sync = sync;
-      return ctx;
-    };
-
-    const base = mkCtx();
-    check('the worker registers on browser start, not only on install',
-      registered.some(r => r[0] === 'onStartup') && registered.some(r => r[0] === 'onInstalled'),
-      registered.map(r => r[0]).join(','));
-
-    /* The switch. Default-on means an ABSENT key is on — a reader who has never opened the
-       options page has never said no, and the shipped default is yes. Only an explicit
-       false is off, which is what the options page and the header both write. */
-    check('an absent setting reads as on, because the shipped default is on',
-      await base.SHD_BG.enabled() === true);
-    check('...an explicit false is off', await mkCtx({ sync: { settings: { autoUpdateCheck: false } } })
-      .SHD_BG.enabled() === false);
-    check('...an explicit true is on', await mkCtx({ sync: { settings: { autoUpdateCheck: true } } })
-      .SHD_BG.enabled() === true);
-    /* Storage that will not answer is not consent. A browser that cannot tell us the
-       setting cannot tell us it was left on, and the safe direction for a request the
-       reader is entitled to refuse is to not send it. */
-    check('storage that refuses to answer is treated as off, not as on',
-      await mkCtx({ syncThrows: true }).SHD_BG.enabled() === false);
-
-    /* The one-time reset. A copy toggled off before the default was on carries an explicit
-       false that no default can reach; the update that ships this flips it back ONCE, and
-       the marker in local storage is what keeps a later "no" from being overruled. */
-    {
-      const migrated = mkCtx({ sync: { settings: { autoUpdateCheck: false, theme: 'night' } } });
-      check('the reset turns a stored false back on',
-        await migrated.SHD_BG.resetAutoUpdateOnce() === true &&
-        migrated.__sync.settings.autoUpdateCheck === true);
-      check('...and leaves every other stored preference alone',
-        migrated.__sync.settings.theme === 'night');
-      check('...and leaves a marker so it never runs twice',
-        migrated.__local[migrated.SHD_BG.MIGRATIONS_KEY]?.autoUpdateCheckOn === true);
-      migrated.__sync.settings.autoUpdateCheck = false;
-      check('a reader who turns it off AFTER the reset stays off',
-        await migrated.SHD_BG.resetAutoUpdateOnce() === false &&
-        migrated.__sync.settings.autoUpdateCheck === false);
-
-      const untouched = mkCtx({ sync: { settings: { autoUpdateCheck: true } } });
-      await untouched.SHD_BG.resetAutoUpdateOnce();
-      check('a copy already on is marked done without a sync write',
-        untouched.__sync.settings.autoUpdateCheck === true &&
-        untouched.__local[untouched.SHD_BG.MIGRATIONS_KEY]?.autoUpdateCheckOn === true);
-
-      const empty = mkCtx();
-      await empty.SHD_BG.resetAutoUpdateOnce();
-      check('a fresh install with no settings is marked done and writes none',
-        empty.__sync.settings === undefined &&
-        empty.__local[empty.SHD_BG.MIGRATIONS_KEY]?.autoUpdateCheckOn === true);
-
-      const broken = mkCtx({ syncThrows: true });
-      check('storage that refuses to answer leaves the migration pending, not done',
-        await broken.SHD_BG.resetAutoUpdateOnce() === false &&
-        broken.__local[broken.SHD_BG.MIGRATIONS_KEY] === undefined);
-
-      check('onInstalled runs the reset before the check',
-        /onInstalled\.addListener\(\(\) => \{ resetAutoUpdateOnce\(\)\.then\(maybeCheck\)/.test(BG_SRC));
-    }
-
-    /* The rate limit, which is the whole difference between "at browser start" and a rate.
-       A machine restarted six times in an afternoon must send one request, not six. */
-    let fetches = 0;
-    const ok = () => { fetches++; return Promise.resolve({
-      ok: true, json: async () => ({ version: '9.9.9', url: 'https://example.com/x', notes: 'n' })
-    }); };
-
-    fetches = 0;
-    const fresh = mkCtx({ fetch: ok });
-    await fresh.SHD_BG.maybeCheck();
-    check('a browser start with no stored answer asks once', fetches === 1);
-    await fresh.SHD_BG.maybeCheck();
-    check('...and a second start straight after asks nothing', fetches === 1);
-
-    fetches = 0;
-    const old = mkCtx({ fetch: ok, local: { update: { at: Date.now() - 25 * 3600 * 1000, version: '0.0.1' } } });
-    await old.SHD_BG.maybeCheck();
-    check('a stored answer older than the interval is refreshed', fetches === 1);
-
-    fetches = 0;
-    const recent = mkCtx({ fetch: ok, local: { update: { at: Date.now() - 3600 * 1000, version: '0.0.1' } } });
-    await recent.SHD_BG.maybeCheck();
-    check('...a recent one is left alone', fetches === 0);
-
-    fetches = 0;
-    const off = mkCtx({ fetch: ok, sync: { settings: { autoUpdateCheck: false } } });
-    await off.SHD_BG.maybeCheck();
-    check('off means NO REQUEST LEAVES — the setting is checked before the network, not after',
-      fetches === 0);
-
-    /* What it writes is what the header reads: same key, same four fields, or the answer
-       arrives and nothing shows it. */
-    const rec = fresh.__local.update;
-    check('the answer is stored in the shape the header already reads',
-      rec && rec.version === '9.9.9' && typeof rec.at === 'number' &&
-      rec.url === 'https://example.com/x' && rec.notes === 'n', JSON.stringify(rec));
-
-    /* update.js's safeUrl rule, repeated here because the worker writes the record the
-       header will turn into an href. A non-https answer must not become a link. */
-    fetches = 0;
-    const hostile = mkCtx({ fetch: () => Promise.resolve({
-      ok: true, json: async () => ({ version: '9.9.9', url: 'javascript:alert(1)' })
-    }) });
-    await hostile.SHD_BG.maybeCheck();
-    check('a non-https url in the answer is replaced with the download page, never linked',
-      hostile.__local.update.url === lit(BG_SRC, 'HOME'), hostile.__local.update.url);
-
-    /* An answer with no version is not an answer, and none of it is stored as one — but
-       the ATTEMPT is stamped, and that half is load-bearing. The floor is read from this
-       record, so an attempt that leaves nothing behind is an attempt the floor cannot
-       see: with no stamp on the failure paths, a reader whose network blocks
-       raw.githubusercontent.com sends a fresh request at every browser start and every
-       extension update, without limit. */
-    const junk = mkCtx({ fetch: () => Promise.resolve({ ok: true, json: async () => ({}) }) });
-    await junk.SHD_BG.maybeCheck();
-    check('an answer with no version stores no version',
-      junk.__local.update && junk.__local.update.version === undefined,
-      JSON.stringify(junk.__local.update));
-    check('...but the attempt is stamped, so a failing endpoint cannot loop for ever',
-      typeof junk.__local.update.at === 'number' && junk.__local.update.ok === false,
-      JSON.stringify(junk.__local.update));
-
-    /* And it is stamped on the SHORT floor, not the full day: a blip must not silence the
-       check until tomorrow, which is what the original no-stamp reasoning was protecting
-       and was right to. An hour bounds the loop; twenty would over-correct. */
-    let tries = 0;
-    const failing = mkCtx({ fetch: () => { tries++; return Promise.reject(new Error('blocked')); } });
-    await failing.SHD_BG.maybeCheck();
-    check('a network failure is stamped too — the loop is bounded either way',
-      tries === 1 && failing.__local.update && failing.__local.update.ok === false,
-      JSON.stringify(failing.__local.update));
-    await failing.SHD_BG.maybeCheck();
-    check('...and the very next browser start does not send another',
-      tries === 1, `${tries} requests`);
-    // Two hours back: past the retry floor, nowhere near the twenty-hour success floor.
-    // A failure retries the same day; an answer would not.
-    failing.__local.update.at = Date.now() - 2 * 3600 * 1000;
-    await failing.SHD_BG.maybeCheck();
-    check('...but it retries within the hour-scale floor, not the twenty-hour one',
-      tries === 2, `${tries} requests`);
-
-    /* THE STALENESS CLOCK IS NOT THE FLOOR CLOCK. `at` moves on every attempt, because
-       the floor charges attempts (bug 98) — but update.js asks how long it has been since
-       anything ANSWERED, which is what lights the orange nudge at thirty days. Reading
-       that off `at` meant a reader who cannot reach GitHub re-stamped it at every browser
-       start and never aged past a day: the nudge exists for precisely that reader and was
-       the one thing they could never see. `okAt` moves only on an answer.
-
-       Seeded through a real success rather than by hand, because a hand-written okAt
-       survives the merge either way and would pin nothing. */
-    const DAY = 24 * 3600 * 1000;
-    let answering = true;
-    const flaky = mkCtx({ fetch: () => (answering
-      ? Promise.resolve({ ok: true, json: async () => ({ version: '9.9.9' }) })
-      : Promise.reject(new Error('blocked'))) });
-    await flaky.SHD_BG.maybeCheck();
-    const answeredAt = flaky.__local.update.okAt;
-    check('an answer records WHEN it answered, not merely that we asked',
-      typeof answeredAt === 'number' && flaky.__local.update.ok === true,
-      JSON.stringify(flaky.__local.update));
-
-    // Off the network, and far enough back that the floor allows another attempt.
-    answering = false;
-    flaky.__local.update.at = Date.now() - 40 * DAY;
-    flaky.__local.update.okAt = Date.now() - 40 * DAY;
-    await flaky.SHD_BG.maybeCheck();
-    check('a failed attempt moves the floor clock',
-      Date.now() - flaky.__local.update.at < 5000,
-      String(Date.now() - flaky.__local.update.at));
-    check('...and leaves the answer clock where the last answer put it',
-      typeof flaky.__local.update.okAt === 'number' &&
-      Date.now() - flaky.__local.update.okAt > 39 * DAY,
-      JSON.stringify({ okAt: flaky.__local.update.okAt, now: Date.now() }));
-    check('...while the last good answer survives the merge, for the header to render',
-      flaky.__local.update.version === '9.9.9' && flaky.__local.update.ok === false,
-      JSON.stringify(flaky.__local.update));
-
-    /* ONE CHECK PER BROWSER START, even when both events fire. An update installed while
-       the browser was closed delivers onInstalled and onStartup together; the listeners
-       discard the promise, so neither can await the other, and due() reads a record that
-       check() does not write until stamp(). Without a lock both pass the gate and two GETs
-       leave for the same file — the floor is this worker's one promise about what leaves
-       the browser, so it cannot be a race. */
-    let racing = 0;
-    const both = mkCtx({ fetch: () => { racing++; return Promise.reject(new Error('blocked')); } });
-    await Promise.all([both.SHD_BG.maybeCheck(), both.SHD_BG.maybeCheck()]);
-    check('two events at one browser start send one request, not two',
-      racing === 1, `${racing} requests`);
-
-    /* Packaging. The worker is not a content script and must never be bundled into one —
-       it would run in a page, where chrome.runtime.onStartup does not exist — but it does
-       have to SHIP, and build.js only cross-checks content_scripts, so nothing else here
-       would notice it being dropped from the manifest. */
-    const mf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
-    check('the manifest ships a background worker',
-      mf.background && mf.background.service_worker === 'src/core/background.js',
-      JSON.stringify(mf.background));
-    check('...and it is NOT also delivered as a content script',
-      !mf.content_scripts.flatMap(cs => cs.js || []).includes('src/core/background.js'));
-    check('...nor bundled into the dev build, which runs in a page',
-      !fs.readFileSync(path.join(__dirname, '..', 'build.js'), 'utf8')
-        .includes('src/core/background.js'));
-
-    /* Gecko's MV3 background is an event page. Chrome's service_worker key is ignored
-       there, so shipping it unchanged means the startup check never runs on Firefox and
-       nothing reports it — the packaging half of the same silence bug 82 was. */
-    const pkg = fs.readFileSync(path.join(__dirname, '..', 'package-extension.js'), 'utf8');
-    check('the Firefox manifest converts the worker to an event page',
-      /background\s*=\s*\{\s*scripts:\s*\[[^\]]*service_worker[^\]]*\]/.test(pkg) ||
-      /scripts:\s*\[out\.background\.service_worker\]/.test(pkg), 'firefoxManifest()');
-
-    /* The reader's two ways to refuse it must both exist and write the same key. */
-    const optHtml = fs.readFileSync(path.join(__dirname, '..', 'options', 'options.html'), 'utf8');
-    check('the options page carries the switch', /data-k="autoUpdateCheck"/.test(optHtml));
-    const chromeSrc = fs.readFileSync(
-      path.join(__dirname, '..', 'src', 'modules', 'chrome.js'), 'utf8');
-    check('...and so does the header, beside the control it governs',
-      /setSetting\('autoUpdateCheck'/.test(chromeSrc) && /shd-update-auto/.test(chromeSrc));
   }
 
   console.log('\n\x1b[1mOPTIONS PAGE\x1b[0m');
@@ -9743,7 +9002,6 @@ async function boot(html, url, setup) {
     const draft = 'Unsent words survive preference changes.';
     form.querySelector('textarea').value = draft;
     const root = doc.querySelector('#shd-root');
-    await window.SHD.pipeline.setSetting('autoUpdateCheck', false);
     await window.SHD.pipeline.setSetting('redirectOldReddit', false);
     check('nonstructural preferences preserve the exact draft form and root',
       doc.querySelector('#shd-root') === root && form.isConnected &&

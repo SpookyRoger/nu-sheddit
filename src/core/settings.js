@@ -5,7 +5,7 @@ SHD.preferences = (() => {
     listing: true, comments: true, chrome: true, profiles: true,
     compactRows: true, showThumbnails: true, showNsfwThumbnails: false, autoPaginate: true,
     inlineVideo: true, inlineImages: true, redirectOldReddit: true, account: true,
-    autoUpdateCheck: true, theme: 'classic'
+    theme: 'classic'
   };
   const THEMES = ['classic', 'slate', 'sepia', 'night', 'carbon'];
   const MESSAGE = 'shd:set-setting';

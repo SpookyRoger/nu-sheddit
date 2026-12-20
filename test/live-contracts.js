@@ -96,7 +96,7 @@ const BUNDLE = fs.readFileSync(path.join(__dirname, '..', 'dist', 'sheddit.dev.j
     // logged-out reader.
     ...(LOGIN ? { userDataDir: PROFILE_DIR } : {}),
     args: [
-      '--no-sandbox', '--disable-dev-shm-usage',
+      '--disable-dev-shm-usage',
       // A single, well-known Chrome flag (not a stealth plugin) that turns off the
       // navigator.webdriver=true tell Chrome sets for ANY CDP-driven session, headless or
       // not. Automated bot-detection commonly keys on exactly that flag, independent of

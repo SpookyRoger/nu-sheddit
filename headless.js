@@ -114,7 +114,6 @@ async function withChrome(body, extraArgs = []) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'sheddit-shot-'));
   const chrome = spawn(findChrome(), [
     '--headless',
-    '--no-sandbox',                     // the usual container case; harmless elsewhere
     '--disable-gpu',
     '--hide-scrollbars',
     '--force-color-profile=srgb',       // else the same page differs per display profile

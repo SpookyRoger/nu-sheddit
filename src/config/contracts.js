@@ -686,55 +686,10 @@ SHD.C = {
      on any of that — it is Reddit's internal component structure and far more likely to churn
      than a scroll lock, which has to exist for as long as modals do.
 
-     `rpl-` is Reddit's design-system prefix, so this covers every Reddit modal, not just the
-     age gate. POLICY (project decision, 2026-08-20): every one of them is suppressed — the
-     layout never yields to a popup, and gate.js strips this class wherever it appears on a
-     page we are rendering so the scroll keeps working underneath. The earlier policy
-     (stand aside so the user can answer) lives on only in the engineering log's history, bugs 30-38.
-     The one modal that is REMOVED outright rather than merely hidden is NATIVE_UPSELL
-     directly below — left in the DOM it re-raises its lock. */
+     The native confirmation dialog retains its scroll lock. */
   NATIVE_MODAL_CLASS: 'rpl-scroll-lock',
 
-  /**
-   * The 18+ age gate, for ANSWERING it. Policy decision 2026-08-20: when the gate can be
-   * identified with confidence, the extension clicks Reddit's own affirmative button. That is strictly better than hiding
-   * the gate — Reddit clears its own lock, remembers the answer, and the pagination
-   * endpoint serves an attested session, which retires the suppress-only open question.
-   *
-   * Anatomy from the 2026-08-18 live capture: the host is a direct child of shreddit-app
-   * carrying classes `rpl-dialog configured-xpromo configured-xpromo-modal` (NEVER anchor
-   * on its full id — the `bypassable` / `desktop` suffixes are variant names), with an
-   * open shadow root whose panel wraps a <slot> — so the BUTTONS ARE LIGHT-DOM and a
-   * plain querySelectorAll('button') on the host reaches them from the isolated world.
-   *
-   * TWO INDEPENDENT GUARDS, because either alone leaves the other's hole open, and they
-   * need separate mutation rows for the same reason.
-   *
-   *   STRUCTURAL — `configured-xpromo-modal`, not `configured-xpromo`. The bare class is
-   *   Reddit's CROSS-PROMOTION container, not the age gate's: it dresses "Open in app"
-   *   interstitials and every other promo Reddit raises. The `-modal` suffix is the
-   *   blocking-dialog variant, which is the shape the gate actually has.
-   *
-   *   TEXTUAL — affirm requires the literal `18`. It used to accept a bare "yes", and an
-   *   "Open in app" prompt offering `Yes` / `Not now` satisfied every other test here:
-   *   `\bno\b` does not match "Not", so the decline test cleared it, leaving exactly one
-   *   affirmative match and a click on an app-install control. A gate that is asking
-   *   about age says so; a promo does not.
-   *
-   * AFFIRM/DECLINE are text tests because no stable attribute was captured. THE TRAP: a
-   * decline button's text can legitimately contain "18" ("No, I am under 18") — which is
-   * why requiring `18` cannot stand alone — and the wrong button NAVIGATES AWAY, which is
-   * the one failure mode worse than doing nothing. gate.js therefore clicks only when
-   * EXACTLY ONE button matches affirm and not decline; any other outcome falls back to
-   * suppression, the pre-click behaviour. Every miss costs the click and nothing else, so
-   * both tests are deliberately biased towards refusing.
-   */
-  AGE_GATE: {
-    host: '.configured-xpromo-modal',
-    affirm: /\b18\b/i,
-    decline: /\bno\b|\bnot\b|\bunder\b|\bback\b|\bleave\b|\bcancel\b/i
-  },
-
+  NATIVE_CONFIRMATION: '.configured-xpromo-modal',
   /* The exception. Captured live: `desktop_auth_blocking_upsell`, a login/signup upsell that
      fires client-side roughly 30s after page load — not on scroll, not on any interaction,
      confirmed twice with scrollY===0. It sets the SAME rpl-scroll-lock class the age gate
@@ -1075,15 +1030,6 @@ SHD.settings = {
      Reddit applies for logged-out readers and a full-size copy is that same bypass. Both
      settings must say yes. */
   inlineImages: true,
-  /* Ask GitHub for the current version number once when the browser starts, instead of
-     waiting for the header's control to be pressed. On by default, and the reason is the
-     failure it prevents: a hand-installed copy never updates itself, so the reader most
-     likely to be running a broken build is the one who set this up months ago and has not
-     thought about it since — and a notice that has to be pressed is a notice they never
-     see. Off means off: no request leaves at startup, and the button still answers on a
-     click exactly as it did before. Rate-limited in background.js, because "at browser
-     start" is not a rate. */
-  autoUpdateCheck: true,
   /* Send a link to old.reddit.com to www.reddit.com instead, behind an interstitial that
      says so. On by default because old.reddit.com stopped serving logged-out readers —
      every path there answers with a login wall — and a Reddit link that dead-ends is

@@ -613,64 +613,10 @@ SHD.gate = (() => {
    * suppressing Reddit's own modals
    * ------------------------------------------------------------------ */
 
-  /**
-   * POLICY (project decision, 2026-08-20): the extension NEVER leaves its layout for a Reddit
-   * popup. Age gates, NSFW interstitials, cookie/privacy dialogs, login upsells — all stay
-   * hidden under our render, and the scroll lock they set is stripped so the page keeps
-   * scrolling. The reader installed an old-reddit renderer; a round trip out of it to look
-   * at an overlay is the product failing, not working.
-   *
-   * This supersedes the defer machinery (docs/engineering-log.md bugs 30/33/38 are its history). Deferring
-   * existed because hiding the 18+ gate while showing its content was read as a bug (30). It
-   * is now the intended behaviour, and it is safe for the same reason bug 30 was possible at
-   * all: the gate does not replace the feed, it covers it — the posts are in the DOM the
-   * whole time (verified live 2026-08-18 on a real NSFW sub, logged out). We render what
-   * Reddit already sent; suppress.css hides the body children the modal lives in; the only
-   * extra work is the lock, and an `overflow: visible` override in old-reddit.css backstops
-   * a lock applied as an inline style rather than the class.
-   *
-   * What this deliberately does NOT do:
-   *   - Delete unknown modal DOM. Only the enumerated login upsell is removed (see
-   *     C.NATIVE_UPSELL). Everything else is merely hidden; deleting nodes we cannot name
-   *     risks breaking a flow we have never captured (quarantine pages, for one).
-   *   - Touch pages we are not rendering. Everything is gated on `engaged` — an unhandled
-   *     route keeps its modals, its lock, and its native behaviour (bug 37).
-   *   - Click blind. The ONE modal we answer is the 18+ gate (policy decision):
-   *     answerAgeGate() below clicks Reddit's own affirmative, which beats hiding it — Reddit clears its own lock, remembers the
-   *     answer, and pagination serves an attested session. But only on a single confident
-   *     match; anything ambiguous falls back to suppression, because the wrong button
-   *     navigates away. Un-matched gates leave pagination unverified (docs/engineering-log.md open
-   *     questions) — the manual load-more button is the graceful floor there.
-   */
   const nativeModalUp = () => {
     try { return !!document.body?.classList.contains(SHD.C.NATIVE_MODAL_CLASS); }
     catch { return false; }
   };
-
-  /**
-   * Click the 18+ gate's own affirmative button. See C.AGE_GATE for the captured anatomy
-   * and the trap; the policy comment above for why answering beats hiding.
-   *
-   * FAIL SAFE BY SHAPE: exactly one button matching affirm-and-not-decline, or we touch
-   * nothing — the gate stays suppressed like any other modal, which is what shipped before
-   * this existed. The host is stamped before the click so a button that no-ops (or a gate
-   * Reddit re-renders identically) is never hammered on every mutation tick.
-   */
-  function answerAgeGate() {
-    if (!engaged || stopped()) return;
-    try {
-      for (const host of document.querySelectorAll(SHD.C.AGE_GATE.host)) {
-        if (host.hasAttribute('data-shd-answered')) continue;
-        const yes = [...host.querySelectorAll('button')].filter(b => {
-          const t = (b.textContent || '').trim();
-          return SHD.C.AGE_GATE.affirm.test(t) && !SHD.C.AGE_GATE.decline.test(t);
-        });
-        if (yes.length !== 1) continue;   // ambiguity means hands off — see C.AGE_GATE
-        host.setAttribute('data-shd-answered', 'clicked');
-        yes[0].click();
-      }
-    } catch { /* answering is best-effort; suppression below is the floor */ }
-  }
 
   function suppressKnownUpsells() {
     // Only ever on a page we are actually rendering. This module arms at document_start
@@ -702,7 +648,8 @@ SHD.gate = (() => {
 
   function syncNativeModal() {
     if (stopped()) return;
-    answerAgeGate();
+    // Leave the native prompt and its scroll lock to Reddit.
+    if (document.querySelector(SHD.C.NATIVE_CONFIRMATION)) return;
     suppressKnownUpsells();
     stripScrollLock();
   }

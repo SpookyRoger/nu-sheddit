@@ -106,7 +106,11 @@ html.shd-gate #shd-loading p { margin: 0; }
  * `pointer-events: none` on a box that now covers the viewport is what keeps it from
  * eating every click meant for us. Both are load-bearing, not tidiness.
  */
-html.shd-active body > *:not(#shd-root):not(#shd-outgoing):not(#shd-header):not(#shd-loading):not(#shd-passthrough-exit):not(.shd-native-passthrough),
+/* Yield the page to Reddit until the reader handles a native prompt. */
+html.shd-active body:has(.configured-xpromo-modal) > :is(#shd-header, #shd-root, #shd-outgoing, #shd-loading) {
+  display: none !important;
+}
+html.shd-active body:not(:has(.configured-xpromo-modal)) > *:not(#shd-root):not(#shd-outgoing):not(#shd-header):not(#shd-loading):not(#shd-passthrough-exit):not(.shd-native-passthrough),
 html.shd-failed body > *:not(#shd-error) {
   position: fixed !important;
   inset: 0 !important;

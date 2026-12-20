@@ -33,9 +33,7 @@
 //   node package-extension.js            rebuild both zips
 //   node package-extension.js --check    compare both against the working tree, exit 1 if stale
 //
-// The committed zips are build artifacts living in version control, which means they go
-// stale the moment src/ changes without a rebuild — and a stale download fails silently,
-// installing code nobody is looking at any more. --check is what makes that visible.
+// CI rebuilds both archives and verifies the contents before staging Firefox.
 'use strict';
 const { execFileSync } = require('child_process');
 const crypto = require('crypto');
@@ -48,7 +46,7 @@ const ENTRIES = ['manifest.json', 'icons', 'src', 'options'];
 
 /* The id is an identifier in AMO's email-like format, not a mailbox. Changing it after
    the first AMO submission orphans every installed copy — treat it as permanent. */
-const GECKO_ID = 'sheddit@kookaburrabarrel.github.io';
+const GECKO_ID = 'nu-sheddit-8c2cf717@spookyroger.github.io';
 
 function firefoxManifest(m) {
   const out = { ...m };
@@ -56,7 +54,7 @@ function firefoxManifest(m) {
   /* Gecko's MV3 background is an event page, not a service worker. `background.scripts`
      with `persistent: false` is the shape Firefox documents and the one its ESR line
      accepts; shipping Chrome's `service_worker` key instead is silently ignored there, so
-     the startup check simply never runs and nothing says why. Same class of difference as
+     the shared preference writer never runs. Same class of difference as
      the manifest keys above, handled in the same place — this function is the only
      licence the two stores have to differ. */
   if (out.background && out.background.service_worker) {

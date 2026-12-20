@@ -49,138 +49,6 @@ SHD.chrome = (() => {
   }
 
   /**
-   * The update control, at the left end of the theme bar.
-   *
-   * It lives here rather than on the options page for the reason the theme buttons do: this
-   * bar is the surface a reader actually sees. An extension installed by hand never updates
-   * itself (see update.js), so a notice nobody opens the options page to find is a notice
-   * that does not exist — and the reader who most needs it is by definition the one who set
-   * this up once, months ago, and has not thought about it since.
-   *
-   * Quiet by default. It says nothing but its own name until either the copy is old enough
-   * to be worth a look (arithmetic, no network) or the reader has clicked and been told
-   * there is something newer. The request is one GET of a version file, made on that click
-   * or once at browser start when the switch below it is on.
-   */
-  function updateControl() {
-    /* Kick the stored answer off on first paint. A promise that has already run is a no-op,
-       and when it does land it repaints through the watcher below rather than here. */
-    SHD.update.load();
-    return h('span.shd-update', { role: 'status', 'aria-live': 'polite' },
-      [updateBody(), autoToggle()]);
-  }
-
-  /**
-   * The startup check's switch, beside the control it feeds.
-   *
-   * It lives here for the reason the update control itself does: this bar is the surface a
-   * reader sees, and a request that leaves on its own should be refusable from the same
-   * place that tells you it happened — not from an options page nobody opens. The options
-   * page carries it too, like every other setting, and both write the same key.
-   *
-   * `aria-pressed` rather than a checkbox, matching the nsfw toggle further down: this
-   * is a two-state button in a bar of buttons, and old reddit had no checkboxes in it.
-   */
-  function autoToggle() {
-    const on = !(SHD.settings && SHD.settings.autoUpdateCheck === false);
-    return h('button.shd-update-auto', {
-      type: 'button',
-      'aria-pressed': on ? 'true' : 'false',
-      class: on ? 'selected' : null,
-      title: on
-        ? 'Sheddit asks GitHub for the current version number once when your browser '
-          + 'starts, and no more than once every twenty hours (an hour, if the last attempt '
-          + 'failed). Nothing about you is sent, '
-          + 'and there is no server '
-          + 'of Sheddit\'s own — GitHub sees an IP and a timestamp, as any host does. '
-          + 'Click to turn it off; the button beside this one still works on a click.'
-        : 'The startup check is off — nothing leaves unless you press the button beside '
-          + 'this one. Click to turn it back on.',
-      onclick: () => SHD.pipeline.setSetting('autoUpdateCheck', !on)
-    }, `auto: ${on ? 'on' : 'off'}`);
-  }
-
-  /** The control's one child, chosen from update state. A link when there is somewhere to
-      go, a button when there is something to ask. */
-  function updateBody() {
-    const s = SHD.update.state();
-
-    if (s.phase === 'checking') {
-      return h('button.shd-update-btn', {
-        type: 'button', disabled: true, text: 'checking\u2026'
-      });
-    }
-
-    if (s.ahead) {
-      /* The reload step is the part people miss — Chrome keeps running the copy it read at
-         load time, so a downloaded zip changes nothing until the card is reloaded. Saying so
-         in the title is cheaper than the bug report that follows from not saying it. */
-      return h('a.shd-update-btn.shd-update-new', {
-        href: s.url, target: '_blank', rel: 'noopener noreferrer',
-        /* Both version numbers, always. "Which one am I on" is the question a reader
-           actually has, and the release note — when there is one — answers a different
-           one, so it is added to that rather than substituted for it. */
-        title: `Version ${s.latest} is out.${s.notes ? ' ' + s.notes : ''} `
-             + `You are running ${s.installed}. `
-             + 'A copy installed from the Chrome Web Store or Firefox Add-ons updates '
-             + 'itself. A hand-installed one does not: replace the folder, then reload it '
-             + 'from your browser\'s extensions page — chrome://extensions, or '
-             + 'about:debugging in Firefox — and until you do, the old copy keeps running.',
-        text: `update to ${s.latest}`
-      });
-    }
-
-    if (s.phase === 'failed') {
-      /* A check that cannot reach GitHub must not be a dead end: the reader still wanted to
-         know, and the download page answers the question by hand. */
-      return h('a.shd-update-btn.shd-update-stale', {
-        href: s.url, target: '_blank', rel: 'noopener noreferrer',
-        title: 'Could not reach GitHub to ask. Opens the download page instead, '
-             + 'where the current version is stated.',
-        text: 'check failed'
-      });
-    }
-
-    if (s.phase === 'done') {
-      return h('button.shd-update-btn', {
-        type: 'button',
-        title: `Version ${s.latest} is the newest, and it is the one you are running. `
-             + 'Click to ask again.',
-        onclick: () => SHD.update.check(),
-        text: 'up to date'
-      });
-    }
-
-    return h('button.shd-update-btn', {
-      type: 'button',
-      class: s.stale ? 'shd-update-stale' : null,
-      title: s.stale
-        ? `This copy is ${s.days} days old and has not been checked. A hand-installed `
-          + 'extension never updates itself, so it stays this old until you replace it. '
-          + 'Click to ask GitHub whether a newer one exists — one request for a version '
-          + 'file, no cookies, no referrer, nothing about you.'
-        : 'Ask GitHub whether a newer build exists. One request for a version file: no '
-          + 'cookies, no referrer, nothing about you. The switch below decides whether it '
-          + 'is also asked once when your browser starts.',
-      onclick: () => SHD.update.check(),
-      text: s.stale ? 'update?' : 'updates'
-    });
-  }
-
-  /* ONE subscription for the life of the page, not one per header. The header is torn down
-     and rebuilt on every route change and every re-render (see reset()), so a watcher
-     registered inside the builder would leave a dead copy behind on each navigation and
-     paint through a detached node. This one finds whatever control is on screen now, and
-     does nothing when there is none. */
-  SHD.update.onChange(() => {
-    const host = document.querySelector('#shd-header .shd-update');
-    /* BOTH children, or the repaint silently eats the toggle: replaceChildren() replaces
-       everything, and the update body is only half of what lives here. A check that
-       finished would have removed the switch that governs the next one. */
-    if (host) host.replaceChildren(updateBody(), autoToggle());
-  });
-
-  /**
    * The adult-thumbnail toggle, beside the theme buttons.
    *
    * It writes the same `showNsfwThumbnails` the options page writes, so the two surfaces
@@ -199,7 +67,7 @@ SHD.chrome = (() => {
       title: on
         ? 'adult thumbnails are showing — click to replace them with placeholders'
         : 'adult thumbnails are hidden behind placeholders — click to show them',
-      onclick: () => SHD.pipeline.setSetting('showNsfwThumbnails', !on)
+      onclick: e => e.isTrusted && SHD.pipeline.setSetting('showNsfwThumbnails', !on)
     }, 'nsfw thumbnails');
   }
 
@@ -217,7 +85,6 @@ SHD.chrome = (() => {
   function themeBar() {
     const active = SHD.theme.current();
     return h('div.shd-themebar', { role: 'group', 'aria-label': 'colour theme' }, [
-      updateControl(),
       h('span.shd-themelabel', { text: 'theme:' }),
       ...SHD.theme.LIST.map(t => h('button.shd-theme-btn', {
         type: 'button',
@@ -225,7 +92,7 @@ SHD.chrome = (() => {
         title: t.note,
         'aria-pressed': t.id === active ? 'true' : 'false',
         class: t.id === active ? 'selected' : null,
-        onclick: () => SHD.theme.set(t.id)
+        onclick: e => e.isTrusted && SHD.theme.set(t.id)
       }, [
         h('span.shd-swatch', { 'aria-hidden': 'true' }),
         t.label
@@ -342,5 +209,5 @@ SHD.chrome = (() => {
     document.querySelector('#shd-header')?.remove();
   }
 
-  return { header, tabMenu, themeBar, nsfwToggle, timeMenu, updateControl, sidebar, reset };
+  return { header, tabMenu, themeBar, nsfwToggle, timeMenu, sidebar, reset };
 })();

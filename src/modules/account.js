@@ -371,11 +371,11 @@ SHD.account = (() => {
     const arrow = (dir, label) => {
       const el = h(`div.arrow.${dir === 1 ? 'up' : 'down'}`, {
         role: 'button', tabindex: '0', 'aria-label': label,
-        onclick: (e) => { e.preventDefault(); vote(col, m, kind, dir); }
+        onclick: (e) => { e.preventDefault(); if (!SHD.dom.userAction(e)) return; vote(col, m, kind, dir); }
       });
       // A div playing a button answers to the keys a real one would.
       el.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); vote(col, m, kind, dir); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!SHD.dom.userAction(e)) return; vote(col, m, kind, dir); }
       });
       return el;
     };
@@ -1119,8 +1119,18 @@ SHD.account = (() => {
       form.remove();
       if (onClose) onClose();
     };
+    // A page can requestSubmit() and get a browser-generated submit event.
+    // Require activation of this form's own save button as well.
+    let activated = false;
+    save.addEventListener('click', e => {
+      activated = e.isTrusted;
+      if (!activated) e.preventDefault();
+      setTimeout(() => { activated = false; }, 0);
+    });
     form.addEventListener('submit', async (e) => {
-      e.preventDefault();
+      e.preventDefault(); if (!SHD.dom.userAction(e)) return;
+      if (!activated && e.isTrusted) return;
+      activated = false;
       if (!live() || save.disabled) return;
       const text = ta.value.trim();
       if (!text) { status.textContent = 'nothing to save'; return; }
@@ -1228,7 +1238,7 @@ SHD.account = (() => {
     let open = null;
     const link = h('a.edit', { href: '#', text: 'edit' });
     return h('li', { onclick: async (e) => {
-      e.preventDefault();
+      e.preventDefault(); if (!SHD.dom.userAction(e)) return;
       if (open?.isConnected) return;
       if (!ownsComment(m)) {
         link.textContent = 'editing unavailable: not signed in as this author';
@@ -1261,7 +1271,7 @@ SHD.account = (() => {
     bar.appendChild(h('a.shd-native-thread', {
       href: '#', text: 'open full Reddit thread',
       onclick: (e) => {
-        e.preventDefault();
+        e.preventDefault(); if (!SHD.dom.userAction(e)) return;
         if (!bar.isConnected || !thread.isConnected) return;
         if (SHD.dom.passthrough(thread)) {
           SHD.dom.passthroughNote('Use Reddit’s comment menu to edit.');
@@ -1421,7 +1431,7 @@ SHD.account = (() => {
     const idle = () => li.replaceChildren(
       h('a.delete', { href: '#', text: 'delete', title, onclick: ask }), status);
     function ask(e) {
-      e.preventDefault();
+      e.preventDefault(); if (!SHD.dom.userAction(e)) return;
       status.textContent = '';
       li.replaceChildren(
         h('span.shd-delete-ask', { text: 'are you sure? ' }),
@@ -1430,7 +1440,7 @@ SHD.account = (() => {
         h('a.no', { href: '#', text: 'no', onclick: (ev) => { ev.preventDefault(); idle(); } }));
     }
     async function yes(e) {
-      e.preventDefault();
+      e.preventDefault(); if (!SHD.dom.userAction(e)) return;
       li.replaceChildren(h('span.shd-delete-busy', { text: 'deleting\u2026' }));
       let result;
       try { result = await run(); } catch (err) {
@@ -1530,7 +1540,7 @@ SHD.account = (() => {
     let open = null;
     const link = h('a.edit', { href: '#', text: 'edit' });
     return h('li', { onclick: async (e) => {
-      e.preventDefault();
+      e.preventDefault(); if (!SHD.dom.userAction(e)) return;
       if (open?.isConnected) return;
       if (!ownsPost(m)) { link.textContent = 'editing unavailable: not signed in as this author'; return; }
       link.textContent = 'edit';
@@ -1586,7 +1596,7 @@ SHD.account = (() => {
       return true;
     });
     undo.addEventListener('click', async (e) => {
-      e.preventDefault();
+      e.preventDefault(); if (!SHD.dom.userAction(e)) return;
       if (undo.dataset.busy) return;
       undo.dataset.busy = '1';
       const wasNative = await hidden;
@@ -1609,7 +1619,7 @@ SHD.account = (() => {
   function unhideLink(m, onUnhidden) {
     const status = h('span.shd-hidden-status', { role: 'status' });
     const link = h('a.unhide', { href: '#', text: 'unhide', onclick: async (e) => {
-      e.preventDefault();
+      e.preventDefault(); if (!SHD.dom.userAction(e)) return;
       if (link.dataset.busy || !active()) return;
       link.dataset.busy = '1';
       status.textContent = ' unhiding…';
@@ -1717,7 +1727,7 @@ SHD.account = (() => {
       type: 'button', role: 'menuitem',
       text: 'log out',
       title: 'Ends your Reddit session by pressing Reddit\'s own log-out control.',
-      onclick: (e) => { e.preventDefault(); logOut(e.currentTarget, status); }
+      onclick: (e) => { e.preventDefault(); if (!SHD.dom.userAction(e)) return; logOut(e.currentTarget, status); }
     })));
     kids.push(item(status));
     menu.replaceChildren(...kids);
@@ -2030,7 +2040,7 @@ SHD.account = (() => {
     const onKey = (e) => { if (e.key === 'Escape') { closeMenu(); toggle.focus(); } };
 
     toggle.addEventListener('click', (e) => {
-      e.preventDefault();
+      e.preventDefault(); if (!SHD.dom.userAction(e)) return;
       if (driving) return;
       if (openMenu && openMenu.menu === menu) { closeMenu(); return; }
       closeMenu();

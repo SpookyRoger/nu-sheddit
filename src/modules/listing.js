@@ -318,6 +318,7 @@ SHD.listing = (() => {
         href: '#', text: 'hide',
         onclick: (e) => {
           e.preventDefault();
+          if (!SHD.dom.userAction(e)) return;
           const r = row(m.id);
           if (r && !SHD.account.hidePost(m, r)) r.classList.add('shd-hidden');
         }

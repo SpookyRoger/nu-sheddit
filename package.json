@@ -1,5 +1,5 @@
 {
-  "name": "sheddit",
+  "name": "nu-sheddit",
   "version": "0.66.1",
   "keywords": [
     "reddit",
@@ -10,13 +10,13 @@
     "readability",
     "browser-extension"
   ],
-  "homepage": "https://github.com/kookaburrabarrel/sheddit#readme",
+  "homepage": "https://github.com/SpookyRoger/nu-sheddit#readme",
   "bugs": {
-    "url": "https://github.com/kookaburrabarrel/sheddit/issues"
+    "url": "https://github.com/SpookyRoger/nu-sheddit/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kookaburrabarrel/sheddit.git"
+    "url": "git+https://github.com/SpookyRoger/nu-sheddit.git"
   },
   "license": "GPL-3.0-or-later",
   "description": "Renders modern Reddit in the old.reddit.com layout. No API, no login.",

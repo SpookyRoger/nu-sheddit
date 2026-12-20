@@ -347,6 +347,6 @@ SHD.dom = (() => {
   const rowSel = (id) =>
     `.thing[data-fullname="${String(id).replace(/["\\]/g, '\\$&')}"]`;
 
-  return { h, safeUrl, score, ago, domain, plural, flair, inlineGifs, gifVideo, adoptBody, rowSel,
+  return { userAction: event => event.isTrusted, h, safeUrl, score, ago, domain, plural, flair, inlineGifs, gifVideo, adoptBody, rowSel,
            deepQuery, shadowRoots, passthrough, passthroughNote, passthroughClear };
 })();

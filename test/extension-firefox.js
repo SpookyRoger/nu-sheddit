@@ -147,6 +147,13 @@ async function wd(method, pathname, body) {
    It runs in the page's MAIN world — which is exactly right for this suite: a pushState
    issued here is indistinguishable from one issued by Reddit's router. */
 const run = (body, ...args) => wd('POST', `/session/${sid}/execute/sync`, { script: body, args });
+async function clickTheme(theme) {
+  const element = await wd('POST', `/session/${sid}/element`, {
+    using: 'css selector', value: `.shd-theme-btn[data-theme="${theme}"]`
+  });
+  const id = element['element-6066-11e4-a52e-4f735466cecf'];
+  await wd('POST', `/session/${sid}/element/${id}/click`, {});
+}
 const goto = (url) => wd('POST', `/session/${sid}/url`, { url });
 
 async function until(expr, { timeout = 15000, step = 120 } = {}) {
@@ -384,7 +391,7 @@ async function until(expr, { timeout = 15000, step = 120 } = {}) {
     // there is no header to click.)
     await goto(origin + PATHS.listing);
     await until(`document.querySelector('.shd-theme-btn[data-theme="night"]')`);
-    await run(`document.querySelector('.shd-theme-btn[data-theme="night"]').click();`);
+    await clickTheme('night');
     const themed = await run(`
       return {
         attr: document.documentElement.getAttribute('data-shd-theme'),
@@ -411,7 +418,7 @@ async function until(expr, { timeout = 15000, step = 120 } = {}) {
     check('the choice survives a reload (chrome.storage.sync round trip in Firefox)',
       persisted.attr === 'night' && persisted.bodyBg === 'rgb(15, 17, 21)',
       JSON.stringify(persisted));
-    await run(`document.querySelector('.shd-theme-btn[data-theme="classic"]').click();`);
+    await clickTheme('classic');
 
     /* ============================================================== *
      * THE HISTORY RELAY — the assertion this suite exists for

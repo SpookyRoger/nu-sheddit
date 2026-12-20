@@ -796,72 +796,15 @@ async function until(page, fn, { timeout = 15000, step = 100 } = {}) {
   /* ================================================================== *
    * REDDIT'S OWN MODALS — the real 18+ shape
    * ================================================================== */
-  console.log('\n\x1b[1mPACKED EXTENSION — THE AGE GATE IS ANSWERED, NOT SHOWN\x1b[0m');
-  // POLICY (project decision, 2026-08-20): a popup never takes the layout, and the 18+ gate —
-  // alone among modals — is ANSWERED, by clicking Reddit's own affirmative button. That is
-  // strictly better than hiding it: Reddit clears its own lock, remembers the answer, and
-  // pagination serves an attested session. The wrong button navigates away, so the click
-  // fires only on one confident match; the strange-gate page below is the fail-safe path.
-  {
-    const page4 = await browser.newPage();
-    await page4.setViewport({ width: 1200, height: 900 });
-    await page4.goto(origin + PATHS.gateModal, { waitUntil: 'domcontentloaded' });
-    await until(page4, () => !!document.querySelector('#shd-root .thing.link'));
-
-    // The gate's own click handler removes it — waiting for that IS the assertion that we
-    // pressed a button at all.
-    const answered = await until(page4, () => !document.querySelector('shd-fake-gate'), { timeout: 4000 });
-    const st = await page4.evaluate(() => ({
-      answer: document.documentElement.dataset.shdGateAnswer || null,
-      active: document.documentElement.classList.contains('shd-active'),
-      rows: document.querySelectorAll('#shd-root .thing.link').length,
-      lockClass: document.body.classList.contains('rpl-scroll-lock'),
-      bodyOverflowY: getComputedStyle(document.body).overflowY,
-      stampLeft: !!document.querySelector('[data-shd-answered]')
-    }));
-
-    check('the gate is answered and gone', answered === true, 'shd-fake-gate still present');
-    check('and it was the AFFIRMATIVE button — the other one navigates away',
-      st.answer === 'yes', `gate recorded answer=${JSON.stringify(st.answer)}`);
-    check('the layout never left while it happened', st.active === true && st.rows > 0);
-    check('the lock is gone with the gate', st.lockClass === false);
-    await page4.close();
-  }
-  {
-    // The FAIL-SAFE: a gate whose buttons the matcher cannot confidently place — including
-    // a decline whose text contains "18", the exact trap recorded on C.AGE_GATE. Correct
-    // behaviour is to click NOTHING and fall back to suppression: gate hidden, lock
-    // stripped, and the page still scrollable via the CSS overflow backstop (this page is
-    // what keeps that backstop under test, since the answered gate clears its own styles).
-    const pageS = await browser.newPage();
-    await pageS.setViewport({ width: 1200, height: 900 });
-    await pageS.goto(origin + PATHS.gateModalStrange, { waitUntil: 'domcontentloaded' });
-    await until(pageS, () => !!document.querySelector('#shd-root .thing.link'));
-    await settle(1200);
-
-    const st = await pageS.evaluate(() => {
-      const gate = document.querySelector('shd-fake-gate');
-      const vis = (el) => el ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : null;
-      return {
-        answer: document.documentElement.dataset.shdGateAnswer || null,
-        gateInDom: !!gate,
-        gateVisible: vis(gate),
-        active: document.documentElement.classList.contains('shd-active'),
-        lockClass: document.body.classList.contains('rpl-scroll-lock'),
-        bodyOverflowY: getComputedStyle(document.body).overflowY,
-        inlineOverflow: document.body.style.overflow
-      };
-    });
-
-    check('an unmatchable gate is NOT clicked — neither button, ever',
-      st.answer === null, `answer=${JSON.stringify(st.answer)} — a wrong click navigates away`);
-    check('it falls back to suppression: hidden, not deleted',
-      st.gateInDom === true && st.gateVisible === false && st.active === true, JSON.stringify(st));
-    check('its scroll lock class is stripped', st.lockClass === false);
-    check('and the INLINE overflow lock is overridden by the CSS backstop',
-      st.inlineOverflow === 'hidden' && st.bodyOverflowY !== 'hidden',
-      `inline=${JSON.stringify(st.inlineOverflow)} computed=${st.bodyOverflowY}`);
-    await pageS.close();
+  for (const path of [PATHS.gateModal, PATHS.gateModalStrange]) {
+    const page = await browser.newPage();
+    await page.goto(origin + path, { waitUntil: 'domcontentloaded' });
+    await until(page, () => !!document.querySelector('#shd-root .thing.link'));
+    check('native confirmation is visible and unanswered', await page.evaluate(() =>
+      !document.documentElement.dataset.shdGateAnswer &&
+      !!document.querySelector('shd-fake-gate')?.checkVisibility({visibilityProperty:true}) &&
+      !document.querySelector('#shd-root').checkVisibility()));
+    await page.close();
   }
 
   /* ================================================================== *
@@ -1554,13 +1497,15 @@ async function until(page, fn, { timeout = 15000, step = 100 } = {}) {
     check('...on a page the extension reads as signed in',
       signedIn.native && /tester|logged in/i.test(signedIn.corner), JSON.stringify(signedIn));
 
-    // Clicked programmatically, not through the input pipeline: page.click() scrolls the
-    // element into view itself, which would hide the thing being measured below.
-    await pageV.evaluate(() => window.scrollTo(0, 200));
-    await settle(50);
+    const arrow = `#shd-root .thing[data-fullname="${target}"] > .midcol > .arrow.up`;
+    await pageV.evaluate(sel => document.querySelector(sel).click(), arrow);
+    await settle(100);
+    check('a scripted click cannot vote', await pageV.evaluate(id =>
+      !window.__shdVotes.up.includes(id), target));
+    await pageV.evaluate(sel => document.querySelector(sel).scrollIntoView({block: 'center'}), arrow);
+    await settle(100);
     const scrolledTo = await pageV.evaluate(() => window.scrollY);
-    await pageV.evaluate((id) => document.querySelector(
-      `#shd-root .thing[data-fullname="${id}"] > .midcol > .arrow.up`).click(), target);
+    await pageV.click(arrow);
 
     const cast = await pageV.evaluate((id) => new Promise((resolve) => {
       const deadline = Date.now() + 4000;
@@ -1709,7 +1654,7 @@ async function until(page, fn, { timeout = 15000, step = 100 } = {}) {
     await until(page, () => !!document.querySelector('#shd-header .shd-theme-btn'));
     await Promise.all([
       options.evaluate(() => document.querySelector('[data-k="inlineVideo"]').click()),
-      page.evaluate(() => document.querySelector('.shd-theme-btn[data-theme="night"]').click())
+      page.click('.shd-theme-btn[data-theme="night"]')
     ]);
     const deadline = Date.now() + 5000;
     let settings;

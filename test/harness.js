@@ -125,7 +125,6 @@ function noChromeMessage() {
 }
 
 const LAUNCH_ARGS = [
-  '--no-sandbox',
   '--disable-dev-shm-usage',
   // Sandboxes often export HTTPS_PROXY; an inherited proxy makes Chrome refuse the
   // loopback navigations these tests rely on (ERR_BLOCKED_BY_CLIENT).

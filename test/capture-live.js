@@ -71,7 +71,7 @@ const dim = (s) => `\x1b[2m${s}\x1b[0m`;
   const browser = await puppeteer.launch({
     executablePath: EXE,
     headless: !HEADED,
-    args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled',
+    args: ['--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled',
       // Only for the local smoke test: an inherited HTTPS_PROXY makes Chrome refuse loopback
       // navigations. Never set for a real capture, where the machine's proxy config — if it
       // has one — is the thing that gets us out to reddit.com.

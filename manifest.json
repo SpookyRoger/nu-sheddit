@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Sheddit",
+  "name": "Nu Sheddit",
   "version": "0.66.1",
   "icons": {
     "16": "icons/icon16.png",
@@ -80,7 +80,6 @@
         "src/core/model.js",
         "src/core/media.js",
         "src/core/paginator.js",
-        "src/core/update.js",
         "src/core/session.js",
         "src/modules/account.js",
         "src/modules/listing.js",

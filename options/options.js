@@ -5,7 +5,6 @@ const DEFAULTS = {
   listing: true, comments: true, chrome: true, profiles: true,
   compactRows: true, showThumbnails: true, showNsfwThumbnails: false, autoPaginate: true,
   inlineVideo: true, inlineImages: true, redirectOldReddit: true, account: true,
-  autoUpdateCheck: true,
   theme: 'classic'
 };
 

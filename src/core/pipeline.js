@@ -487,7 +487,7 @@ globalThis.SHD = globalThis.SHD || {};
        the post element in place on a query-only sort change, so revive() never fires
        for it either: the row is torn down with #shd-root and nothing ever re-adopts
        the post. Permanent for the life of that page, and reachable from our own
-       header — `nsfw thumbnails` and `check for updates` both write a setting.
+       header — `nsfw thumbnails` writes a setting.
 
        R.path is the route's own answer, which is what emit() latched; reading location
        here would be the same value today and a trap the day this moves. */
@@ -520,7 +520,7 @@ globalThis.SHD = globalThis.SHD || {};
         // for it would throw away scroll position and every page the paginator has loaded —
         // on a forty-page feed, switching to the dark theme would send the user back to the
         // top. Background-only preferences do not affect the render either.
-        const structural = changed.filter(k => !['theme', 'autoUpdateCheck', 'redirectOldReddit'].includes(k));
+        const structural = changed.filter(k => !['theme', 'redirectOldReddit'].includes(k));
         if (!structural.length) return;
         rerender();
       });

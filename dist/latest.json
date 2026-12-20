@@ -1,6 +1,0 @@
-{
-  "version": "0.66.1",
-  "released": "2026-11-29",
-  "url": "https://github.com/kookaburrabarrel/sheddit#install",
-  "notes": "0.66.1: When Reddit shows your username a few seconds after the page loads, Sheddit now picks it up. Your name appears in the account corner, and your profile shows its saved, upvoted, downvoted and hidden tabs without a reload."
-}

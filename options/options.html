@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
-<title>Sheddit</title>
+<title>Nu Sheddit</title>
 <style>
   body { font: 13px Verdana, Arial, sans-serif; padding: 14px; width: 320px; }
   h1 { font-size: 15px; margin: 0 0 10px; }
@@ -13,10 +13,10 @@
   #host-warning button { display: block; margin-top: 6px;
     font: 12px Verdana, Arial, sans-serif; }
 </style>
-<h1>Sheddit</h1>
+<h1>Nu Sheddit</h1>
 
 <div id="host-warning" hidden>
-  This browser has not granted Sheddit access to reddit.com, so pages there are left
+  This browser has not granted Nu Sheddit access to reddit.com, so pages there are left
   untouched. Access covers reddit.com only and is used to redraw its pages locally.
   <button id="host-grant">Grant access</button>
 </div>
@@ -43,12 +43,9 @@
 <label><input type="checkbox" data-k="inlineVideo"> Play video on the comments page</label>
 <label><input type="checkbox" data-k="inlineImages"> Show images inline, with an expando on rows</label>
 <label><input type="checkbox" data-k="redirectOldReddit"> Send old.reddit.com links to
-  www.reddit.com <span class="hint">(where Sheddit works)</span></label>
-<label><input type="checkbox" data-k="autoUpdateCheck"> Check for a new version at browser
-  start <span class="hint">(one request to GitHub for a version number &mdash; also on the
-  header bar)</span></label>
+  www.reddit.com <span class="hint">(where Nu Sheddit works)</span></label>
 <label><input type="checkbox" data-k="account"> Show the account corner, and use my Reddit
-  account when I am logged in <span class="hint">(vote, reply, post, edit your own comments)</span></label>
+  account when I am logged in <span class="hint">(vote, reply, post, edit, delete, hide and log out)</span></label>
 
 <p class="note">
   “Show adult-content pictures” covers thumbnails, the [+] expando and full-size images
@@ -59,15 +56,14 @@
 
 <p class="note">
   Playing video makes a request of its own: opening a video post’s comments page fetches
-  that video’s manifest from Reddit’s media CDN, so Sheddit knows which files to play.
+  that video’s manifest from Reddit’s media CDN, so Nu Sheddit knows which files to play.
   Reddit ships newer videos with the sound in a separate file, so the player loads both and
-  keeps them together. Apart from the version check above, nothing else in the extension
-  makes a request of any kind. Turn this off and video posts go back to being a link and a
+  keeps them together. Turn this off and video posts go back to being a link and a
   thumbnail.
 </p>
 
 <p class="note">
-  The theme can also be switched from the buttons at the right of Sheddit's own header,
+  The theme can also be switched from the buttons at the right of Nu Sheddit's own header,
   which is quicker — this dropdown is here for when “Header &amp; sidebar” is off and there
   is no header to switch from.
 </p>
@@ -78,21 +74,21 @@
 </p>
 
 <p class="note">
-  The account corner sits at the far right of Sheddit’s header and says whether it can see a
+  The account corner sits at the far right of Nu Sheddit’s header and says whether it can see a
   Reddit session. Logged out it is one word, “logged out”, linking to Reddit’s login page —
-  Sheddit never asks you to log in, and nothing else on the page changes. Logged in it
+  Nu Sheddit never asks you to log in, and nothing else on the page changes. Logged in it
   becomes your avatar and name, opening a menu of Reddit’s own account pages and a log out
   that presses Reddit’s own button. Turn this off and there is no corner at all.
   When you are logged in, the vote arrows register, a “reply” opens an old-reddit reply
   box, and the sidebar gets “submit a new link / text post”. Every one of those goes through Reddit’s
-  own controls on the page — Sheddit makes no request of its own for any of them, never
+  own controls on the page — Nu Sheddit makes no request of its own for any of them, never
   sees your login, and never acts without a click from you. Turn it off to read with your account
-  and have Sheddit behave exactly as it does logged out.
+  and have Nu Sheddit behave exactly as it does logged out.
 </p>
 
 <p class="note">
   old.reddit.com no longer serves a logged-out reader: every page there answers with a
-  login wall, which looks exactly like Sheddit failing. With “Send old.reddit.com links to
+  login wall, which looks exactly like Nu Sheddit failing. With “Send old.reddit.com links to
   www.reddit.com” on, those links go there instead — the same page, in the same layout — behind a short
   notice saying so. Turn it off if you log in to old reddit and would rather it were left
   alone.

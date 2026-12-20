@@ -38,15 +38,6 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 tar -c --exclude=node_modules --exclude=.git --exclude=dist . | tar -x -C "$WORK"
 ln -s "$SRC/node_modules" "$WORK/node_modules"
-# dist/ is excluded because it is build output — and dist/latest.json is not. It is the
-# file an installed copy READS to learn whether a newer version exists, committed
-# deliberately (.gitignore carries a `!dist/latest.json`), and run.js asserts against it.
-# Without it here, run.js threw ENOENT at that assertion and DIED — so every check after
-# it, roughly the second half of the file, never ran under mutation and every row whose
-# only detector lives down there reported SURVIVED. A sweep that cannot execute the
-# assertion it is testing is not evidence about it; that is this file's whole thesis,
-# turned on itself. Found 2026-09-03 while adding the old.reddit rows.
-mkdir -p "$WORK/dist" && cp "$SRC/dist/latest.json" "$WORK/dist/latest.json"
 cd "$WORK"
 
 BK=$(mktemp -d)
@@ -836,19 +827,6 @@ mutate "lock-stripping reaches stood-down routes" run \
 mutate "the inline overflow lock outlives suppression" extension \
   src/styles/old-reddit.css "  overflow: visible !important;
 " ""
-
-# The one modal we answer, and the two ways answering can rot. The click matcher losing its
-# caution is the dangerous direction: the decline button navigates away, so "clicks
-# something" is strictly worse than "clicks nothing".
-mutate "the age-gate click stops caring which button" run \
-  src/core/gate.js "          return SHD.C.AGE_GATE.affirm.test(t) && !SHD.C.AGE_GATE.decline.test(t);" \
-                   "          return true;"
-
-# Silent regression to suppress-only: the gate is hidden but never answered, so Reddit
-# never learns the preference and pagination stays unattested.
-mutate "the age gate is never answered" run \
-  src/core/gate.js "    answerAgeGate();
-    suppressKnownUpsells();" "    suppressKnownUpsells();"
 
 # Live testing, verified build: every back/forward landed on the error card (9/9), because
 # Reddit REUSES its cached post elements on a history traversal — same nodes, data-shd
@@ -1911,66 +1889,10 @@ mutate "the renderer is let loose on old.reddit.com" run \
 mutate "oldreddit.js default drifts from the shipped setting" run \
   src/core/oldreddit.js '  const REDIRECT_BY_DEFAULT = true;' '  const REDIRECT_BY_DEFAULT = false;'
 
-# The release script builds both zips and, for most of this project's life, committed only
-# Chrome's — so every release left the Firefox download serving whatever version someone
-# last added by hand. Anchored on the Firefox name alone: dropping it from the `git add` is
-# exactly the mistake, and it leaves no other trace.
-mutate "the release script stops committing the Firefox download" run \
-  refresh-zip.sh 'git add dist/sheddit.zip dist/sheddit-firefox.zip dist/latest.json \
-        manifest.json package.json src/core/update.js' \
-                 'git add dist/sheddit.zip dist/latest.json manifest.json package.json src/core/update.js'
-
-# The README now TELLS a reader which version the downloads are, in three places. A
-# stated version that has gone stale is worse than none — it is the one fact a reader
-# uses to decide whether their copy is current. Mutating the manifest models the real
-# mistake: bumping the version and forgetting the README.
-# Anchored on a key that never changes rather than on the version itself: a row carrying
-# the current version goes dead at every release, and a dead row reads as a quiet one.
-# Duplicate JSON keys resolve to the LAST occurrence, so injecting one after the real
-# version is what makes the manifest disagree with the README.
-mutate "the README's stated version drifts from the manifest" run \
+mutate "the package version drifts from the manifest" run \
   manifest.json '  "icons": {' '  "version": "9.9.9",
   "icons": {'
 
-# ------------------------------------------- the release half of refresh-zip.sh ---
-# GitHub builds "Source code (zip)" from the TAG, so a release step that uploads the zips
-# and leaves the tag where it is republishes the current binaries against stale source —
-# the shape measured on 2026-09-01, 0.30.0 assets beside a 0.25.0 archive. The upload is
-# the visible half and the tag is the load-bearing one, which is the wrong way round for
-# noticing, hence the row.
-mutate "the release uploads new zips but leaves the tag behind" run \
-  refresh-zip.sh '  git tag -f Release HEAD -m "Sheddit $VERSION" >/dev/null || return 1' \
-                 '  :'
-
-# An unannotated tag cannot carry a signature, and a signing config refuses to write one,
-# so dropping -m fails at the last step of a release rather than at the first.
-mutate "the Release tag stops being annotated" run \
-  refresh-zip.sh 'git tag -f Release HEAD -m "Sheddit $VERSION"' \
-                 'git tag -f Release HEAD'
-
-# A literal note is a fourth place a version string can go stale, and the only one nothing
-# checks — latest.json's is asserted to name its own version, so reading it inherits that.
-# Anchored on the EXTRACTION, which occurs once; `--notes "$notes"` appears twice, once per
-# branch, and a row anchored there would silently mutate one call site and leave the other
-# holding the assertion up — bug 48's duplicate anchor, caught before it shipped this time.
-mutate "the release note is written in the script instead of read from latest.json" run \
-  refresh-zip.sh '  notes=$(node -e '"'"'const j=require("./dist/latest.json");process.stdout.write(j.notes||"")'"'"')' \
-                 '  notes="A new build of Sheddit."'
-
-# A tag naming a commit the remote has not been given is rejected on push, so syncing
-# before the push of main inverts the only ordering that works.
-mutate "the release is cut before main is pushed" run \
-  refresh-zip.sh 'git push --quiet origin main
-echo
-echo "Pushed. Both README downloads now serve $VERSION."
-
-# After the push, never before: the tag has to name a commit the remote already has.
-sync_release' \
-                 'sync_release
-git push --quiet origin main
-echo
-echo "Pushed. Both README downloads now serve $VERSION."
-:'
 # deepQuery's own-root hole, 2026-09-05: searching only the descendants' shadow roots
 # reports NOT FOUND for a control the host renders on its own root.
 mutate "deepQuery skips the host element's own shadow root again" run \
@@ -2268,61 +2190,6 @@ mutate "a removed post in a listing loses its stamp" run \
   src/modules/listing.js "          m.removedNotice ? h('span.shd-removed-stamp', { text: 'removed', title: m.removedNotice }) : null," \
                          '          null,'
 
-# ------------------------------------------------- the startup update check ---
-# The switch is the whole justification for a request that leaves on its own. Checking it
-# AFTER the network, or not at all, sends the request the reader turned off.
-mutate "the startup check ignores the reader's switch" run \
-  src/core/background.js '  if (!(await enabled())) return;' '  ;'
-
-# Storage that will not answer is not consent: a browser that cannot tell us the setting
-# cannot tell us it was left on, and the safe direction is to send nothing.
-mutate "unreadable settings are treated as permission to check" run \
-  src/core/background.js '    return false;
-  }
-}' '    return true;
-  }
-}'
-
-# "At browser start" is not a rate. Without the floor, six restarts in an afternoon are six
-# requests — the periodic-ping shape the click-only design existed to avoid.
-mutate "the startup check loses its rate limit" run \
-  src/core/background.js '  if (!(await due())) return;' '  ;'
-
-# Two clocks, not one. `at` answers "when did we last TRY" and carries the floor; the nudge
-# asks "how long since anything ANSWERED". Collapsing them means a reader who cannot reach
-# GitHub re-stamps the staleness count at every browser start and never ages past a day —
-# the one reader the nudge exists for is the one who can never see it.
-mutate "a failed attempt counts as an answer, resetting the staleness clock" run \
-  src/core/background.js '               okAt: answer ? Date.now() : (prev.okAt || null) }' '               okAt: Date.now() }'
-
-# ...and the reading half of the same pair, in the module the reader actually meets.
-mutate "the nudge measures from the last attempt rather than the last answer" run \
-  src/core/update.js '      ? (typeof record.okAt === '"'"'number'"'"' ? record.okAt : (record.ok === false ? 0 : record.at))' '      ? record.at'
-
-# onStartup and onInstalled both fire when a browser opens on an update installed while it
-# was closed. The listeners discard the promise, and due() reads a record check() does not
-# write until stamp() — so without the lock both pass the gate and two GETs leave at once.
-mutate "two events at one browser start each send their own request" run \
-  src/core/background.js '  if (inflight) return inflight;' '  ;'
-
-# An answer with no version is not an answer. Storing it stamps `at`, which silences the
-# next twenty hours of checks on the strength of nothing.
-mutate "an unusable answer is stored anyway and silences the next check" run \
-  src/core/background.js '      if (j && typeof j.version === '"'"'string'"'"') {' '      if (j) { j.version = String(j.version);'
-
-# The worker writes the record the header turns into an href; a non-https answer must not
-# become a link. update.js's rule, repeated where the answer is actually written.
-mutate "the worker links whatever url the answer supplies" run \
-  src/core/background.js 'url: safeUrl(j.url),' 'url: j.url,'
-
-# The header repaints by replacing ALL children, so a repaint that rebuilds only the update
-# body eats the switch that governs the next check.
-mutate "a finished check removes the toggle that governs the next one" run \
-  src/modules/chrome.js '    if (host) host.replaceChildren(updateBody(), autoToggle());' \
-                        '    if (host) host.replaceChildren(updateBody());'
-
-# Gecko ignores Chrome's service_worker key, so shipping it unchanged means the startup
-# check never runs on Firefox and nothing says why — bug 82's silence, in the packaging.
 mutate "the Firefox build ships Chrome's worker key, which Gecko ignores" run \
   package-extension.js "    out.background = { scripts: ['src/core/settings.js', out.background.service_worker], persistent: false };" \
                        '    out.background = { ...out.background };'
@@ -2426,43 +2293,6 @@ mutate "preferring the original throws away the width ranking under it" run \
 # layouts per pump, and it is a COST change with no behavioural consequence — reverting it
 # leaves every assertion in every suite green, correctly. A row for it would survive and
 # read as a hole. What would make it testable is a layout-count probe the suites do not have.
-
-# ---------------------------------------- the adversarial-review round (0.43.0) ---
-#
-# Each of these reintroduces something a full read of the tree found. The four guards on
-# the age-gate click get a row each on purpose: two of them are independent (the host
-# class and the button text) and either alone would leave the other looking covered.
-
-# `configured-xpromo` is Reddit's CROSS-PROMOTION container, not the age gate's. An
-# "Open in app" interstitial offering Yes / Not now sits in one, and matched every other
-# test here.
-mutate "the age gate matches any cross-promotion, not the modal" run \
-  src/config/contracts.js "    host: '.configured-xpromo-modal'," \
-                          "    host: '.configured-xpromo',"
-
-# A bare "yes" is not an age answer. This is the half that stops a promo whose dialog
-# DOES carry the modal class.
-mutate "a bare yes counts as an age affirmation again" run \
-  src/config/contracts.js '    affirm: /\b18\b/i,' \
-                          '    affirm: /\byes\b|\bover\s*18\b/i,'
-
-# `\bno\b` does not match "Not". Widening the DECLINE test can only ever make the click
-# refuse more often, which is the safe direction and the reason it is separate.
-mutate "the decline test stops recognising \"Not now\"" run \
-  src/config/contracts.js "    decline: /\\bno\\b|\\bnot\\b|\\bunder\\b|\\bback\\b|\\bleave\\b|\\bcancel\\b/i" \
-                          "    decline: /\\bno\\b|\\bunder\\b|\\bback\\b|\\bleave\\b/i"
-
-# The floor is read from the stored record, so an attempt that stores nothing is an
-# attempt the floor cannot see: a network that blocks raw.githubusercontent.com produced
-# a fresh request at every browser start, for ever.
-mutate "a failed update check leaves no trace, so it never backs off" run \
-  src/core/background.js "  await stamp(answer);" "  if (answer) await stamp(answer);"
-
-# ...and the other half: a failure must not be charged the full twenty hours, which is
-# what the original no-stamp reasoning was protecting.
-mutate "a blip silences the update check for a whole day" run \
-  src/core/background.js "  return Date.now() - rec.at >= (rec.ok === false ? RETRY_INTERVAL_MS : MIN_INTERVAL_MS);" \
-                         "  return Date.now() - rec.at >= MIN_INTERVAL_MS;"
 
 # classify() reads the PATH, so `/` on business.reddit.com is a listing. Measured live:
 # a marketing site blanked for the full first tick and stamped with our version.
