@@ -1,12 +1,14 @@
 # Nu Sheddit
 
-This Firefox extension renders modern Reddit in a classic layout. It is a private derivative of [Sheddit](https://github.com/kookaburrabarrel/sheddit) 0.66.1, based on commit `20707c4`. The original history and [GPLv3 licence](LICENSE) are preserved. The upstream engineering notes and changelog describe the original project.
+This Firefox extension renders modern Reddit in a classic layout. It is a derivative of [Sheddit](https://github.com/kookaburrabarrel/sheddit) 0.66.1, based on commit `20707c4`. The original history and [GPLv3 licence](LICENSE) are preserved. The upstream engineering notes and changelog describe the original project.
 
 Nu Sheddit has its own Firefox ID. Disable the original extension before enabling this one to avoid having two renderers on the same page. Firefox keeps their preferences separate.
 
 ## Install or update
 
-Download the signed `.xpi` from [Releases](https://github.com/SpookyRoger/nu-sheddit/releases) while signed in to GitHub. In Firefox, open `about:addons`, choose the gear menu and select **Install Add-on From File**. Repeat with a newer signed version to update. The source ZIP on GitHub is not installable as a signed extension.
+Download the signed `.xpi` from the [latest release](https://github.com/SpookyRoger/nu-sheddit/releases/latest). In Firefox, open `about:addons`, choose the gear menu and select **Install Add-on From File**. The GitHub source ZIP is for developers.
+
+Firefox checks the [update manifest](https://github.com/SpookyRoger/nu-sheddit/releases/latest/download/updates.json) and installs newer signed versions when automatic updates are enabled. To check immediately, choose **Check for Updates** from the gear menu. Both links become available after the first signed release.
 
 ## Build and sign
 
@@ -18,11 +20,9 @@ Pushes to `main` run the fast tests, check both archives and lint the Firefox pa
 
 The tag supplies the packaged version. The workflow sends the readable extension files to Mozilla for unlisted signing, then attaches the returned XPI to a GitHub release. It needs permission to write repository contents. Mozilla may require account setup or review. Check the AMO developer dashboard if a submission times out before retrying.
 
-## Optional automatic updates
+## How releases work
 
-The default build uses manual installation. Firefox cannot fetch private GitHub assets anonymously. For native automatic updates, set the Actions variable `UPDATE_BASE` to a stable HTTPS directory accessible to Firefox without signing in. A LAN host with a trusted certificate works. Never include credentials in this URL.
-
-For each release, copy the versioned XPI there first, then the generated `updates.json`. The workflow attaches both files to the private release when the variable is configured. Install the first signed build containing the URL manually. Keep the add-on ID and update URL stable. Anyone with access to the endpoint can download the extension.
+The release job publishes the signed XPI and `updates.json` together on GitHub Releases. Each feed entry includes the add-on ID, version, HTTPS download URL and SHA-256 hash of the signed XPI. The job downloads both assets without credentials and compares them to the staged files. Keep the Firefox ID and repository URL stable. For a rollback, restore the desired code and release it under a higher version.
 
 ## Local checks
 
