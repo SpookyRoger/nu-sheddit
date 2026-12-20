@@ -27,7 +27,7 @@ SHD.paginator = (() => {
   const C = SHD.C;
 
   const COOLDOWN_MS = 800;      // never hammer the endpoint
-  const DRIVING = 'data-shd-driving';   // marks the ONE partial a load is driving — see requestLoad()
+  const DRIVING = C.BRIDGE.driving;
   /* The third wake-up, and the one that cannot be taken away: time. Live testing measured BOTH
      event wake-ups dead in the same environment — shdIoTicks 0 for the whole round AND a
      real scroll to the bottom that changed nothing (sentinel at top 650 in an ~840px
@@ -304,18 +304,14 @@ SHD.paginator = (() => {
    */
   function requestLoad(target) {
     const root = document.documentElement;
-    /* The PICK crosses the bridge, not the query. When both worlds ran querySelector on
-       the same string this did not matter — but partial() chooses by POLICY now (top-level
-       before branch expanders), and a policy the main world does not share re-resolves to
-       a different element: measured in the fixture as one partial stamped while another
-       was driven, twice. So the chosen element is marked, the bridge is sent a selector
-       only it can match, and the mark comes off in loadNext's finally. */
-    target.setAttribute(DRIVING, '');
-    root.dataset[C.BRIDGE.selKey] = `${C.LAZY_LOADER}[${DRIVING}]`;
-    root.dataset[C.BRIDGE.methodKey] = C.PARTIAL_LOAD_METHOD;
     delete root.dataset[C.BRIDGE.resultKey];
-    dispatchEvent(new CustomEvent(C.BRIDGE.request));   // synchronous
-    return root.dataset[C.BRIDGE.resultKey] || 'no-bridge';
+    target.setAttribute(DRIVING, '');
+    try {
+      target.dispatchEvent(new CustomEvent(C.BRIDGE.request, { bubbles: true }));
+      return root.dataset[C.BRIDGE.resultKey] || 'no-bridge';
+    } finally {
+      target.removeAttribute(DRIVING);
+    }
   }
 
   let warned = false;
@@ -326,7 +322,7 @@ SHD.paginator = (() => {
       ? 'src/core/bridge.js did not answer — check the "world": "MAIN" content script is ' +
         'registered in manifest.json and that Chrome is 111+.'
       : result === 'no-method'
-        ? 'the partial exists but has no loadContent() — C.PARTIAL_LOAD_METHOD is stale.'
+        ? 'the partial exists but has no loadContent() — check the pagination bridge.'
         : `bridge reported "${result}".`;
     console.warn(`[sheddit] pagination is not working: ${hint}`);
   }
@@ -348,9 +344,7 @@ SHD.paginator = (() => {
     // A deliberate click is not a runaway loop, and a button that silently does nothing is
     // worse than one that fetches twice. Only the automatic paths wait out the cooldown.
     if (reason !== 'manual' && Date.now() - lastAt < COOLDOWN_MS) return refuse('cooldown');
-    // Resolved here and only here: requestLoad() marks this element and hands the bridge a
-    // selector only it can match, so both worlds drive the same node and we can stamp it
-    // afterwards. run.js asserts the two halves of that protocol agree.
+    // Send the event from the exact continuation selected by our pagination policy.
     const target = partial();
     if (!target) {
       /* "Nothing to drive RIGHT NOW" is not "nothing left". The successor partial can
@@ -456,7 +450,6 @@ SHD.paginator = (() => {
       setStatus('could not load more');
       return refuse('threw');
     } finally {
-      target.removeAttribute(DRIVING);
       // ...but never clear the NEW page's flag on the way out of the old page's load.
       if (mine === epoch) busy = false;
     }

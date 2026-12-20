@@ -3665,13 +3665,35 @@ async function boot(html, url, setup) {
     const literal = (src, name) => (src.match(new RegExp(name + `\\s*[:=]\\s*'([^']+)'`)) || [])[1];
 
     for (const [bridgeName, contractName] of
-         [['REQUEST', 'request'], ['SEL_KEY', 'selKey'],
-          ['METHOD_KEY', 'methodKey'], ['RESULT_KEY', 'resultKey'],
+         [['REQUEST', 'request'], ['DRIVING', 'driving'],
+          ['RESULT_KEY', 'resultKey'],
           ['NAVIGATED', 'navigated']]) {
       const a = literal(bridgeSrc, bridgeName), b = literal(contractsSrc, contractName);
       check(`bridge ${bridgeName} matches contracts BRIDGE.${contractName}`,
         !!a && a === b, `bridge="${a}" contracts="${b}"`);
     }
+
+    const bridgeDom = new JSDOM('<div></div><faceplate-partial></faceplate-partial>', {runScripts: 'outside-only'});
+    const w = bridgeDom.window;
+    w.eval(bridgeSrc);
+    const root = w.document.documentElement;
+    const partial = w.document.querySelector('faceplate-partial');
+    const other = w.document.querySelector('div');
+    let loads = 0, unexpected = 0;
+    partial.loadContent = () => loads++;
+    other.loadContent = other.unrelated = partial.unrelated = () => unexpected++;
+    root.dataset.shdPartialSel = 'div';
+    root.dataset.shdPartialMethod = 'unrelated';
+    const send = el => el.dispatchEvent(new w.CustomEvent('shd:load-more', { bubbles: true }));
+    other.setAttribute('data-shd-driving', '');
+    send(other);
+    send(partial);
+    check('unmarked partials and other elements are ignored', !unexpected && !loads);
+    partial.setAttribute('data-shd-driving', '');
+    send(partial);
+    send(partial);
+    check('only loadContent runs, once on the selected partial', loads === 1 && !unexpected);
+    bridgeDom.window.close();
 
     const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
     const mainWorld = manifest.content_scripts.filter(cs => cs.world === 'MAIN');
@@ -7252,9 +7274,36 @@ async function boot(html, url, setup) {
         r.matched.length >= 1 && r.vetoed.some(s => /login/.test(s)), JSON.stringify(r));
     }
     {
-      // The reader's own switch. Logged in, layer off: 0.33.0 exactly.
+      const { doc, window } = await boot(listingPage({ loggedIn: true }), 'https://www.reddit.com/',
+        loggedInSettings({ account: false }));
+      const native = installNativeAccount(window, doc, doc.getElementById('t3_link1'));
+      const col = voteCol(doc, 't3_link1');
+      const score = col.querySelector('.score').textContent;
+      click(window, col.querySelector('.up'));
+      col.querySelector('.down').dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Enter'}));
+      check('account off blocks mouse and keyboard votes even with readable native state',
+        !native.clicks.up && !native.clicks.down && col.querySelector('.score').textContent === score &&
+        !col.querySelector('.arrow[tabindex]'));
+    }
+    {
+      const { doc, window } = await boot(listingPage({ loggedIn: true }), 'https://www.reddit.com/', noAuto);
+      const native = installNativeAccount(window, doc, doc.getElementById('t3_link1'), {voteLate: 50});
+      const col = voteCol(doc, 't3_link1');
+      click(window, col.querySelector('.up'));
+      check('vote began waiting for the native control', col.dataset.shdVoteWait === '1');
+      window.SHD.settings.account = false;
+      await waitFor(() => !col.dataset.shdVoteWait);
+      click(window, col.querySelector('.down'));
+      check('opting out cancels waiting votes and blocks stale controls',
+        native.up.isConnected && !native.clicks.up && !native.clicks.down && !col.dataset.shdVoteWait);
+    }
+    {
+      // Logged in with account integration disabled.
       const { doc, window } = await boot(commentsPage({ loggedIn: true }), COMMENTS_URL,
         loggedInSettings({ account: false }));
+      const native = installNativeAccount(window, doc, doc.querySelector('shreddit-comment[thingid="t1_c0"]'));
+      click(window, voteCol(doc, 't1_c0').querySelector('.down'));
+      check('account off blocks a hydrated comment vote', native.clicks.down === 0);
       check('the page is read as logged in', window.SHD.session.loggedIn() === true);
       check('...but with the setting off the layer is inactive', window.SHD.session.active() === false);
       check('nothing of the layer is rendered: no corner at all, no submit, no comment box',

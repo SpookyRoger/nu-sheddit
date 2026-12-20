@@ -423,8 +423,7 @@ page up.
 
 **What the isolated world allows here.** Clicking, focusing, setting a textarea's value,
 `execCommand`, dispatching an `InputEvent`: all DOM, all shared with the page (§5.0), so no
-bridge extension was needed. If Reddit's editor ever needs a *method* called on it, that is
-a bridge job, and the composer selector would travel as data the way the partial's does.
+bridge extension was needed. Editor operations stay outside the pagination bridge.
 
 ### 5.0 The isolated world — the constraint that outranks the rest
 
@@ -450,16 +449,12 @@ pasted into DevTools, which runs in the main world. §7a's "3 → 28 posts" veri
 done that way and could not have caught it.
 
 `src/core/bridge.js` is a `"world": "MAIN"` content script and the only sanctioned
-crossing. The isolated side writes the selector and method name onto `<html>` as data
-attributes (the selector matching only the partial the paginator has marked, since it
-picks by a policy the main world does not share) and dispatches a bare event; the bridge
-reads them off the shared DOM, makes the call, and writes the result back the same way. No
-objects cross — `CustomEvent.detail` is not reliably cloned between worlds, and the DOM
-always is. Because the selector travels as data, `contracts.js` remains the single point
-of breakage.
-
-If you need another Reddit-defined method later, extend the bridge. And do not let the dev
-harness tell you whether it works — only `test/extension.js` runs in the world the users get.
+crossing. The isolated paginator marks the selected `faceplate-partial` and dispatches
+a bubbling event from that element. The bridge checks the element type, connection and
+marker, consumes the marker and calls only `loadContent()`. The result is written to
+`data-shd-load-more` on the document element. The page can observe and change shared
+attributes, so the marker coordinates the two scripts without conferring authority.
+The bridge accepts no selector or method name from the page.
 
 The bridge carries a second protocol since 0.24.0: a **history relay**. `history` is a
 page-realm object too — Reddit's router calls the page's `pushState`, and a copy patched

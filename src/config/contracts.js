@@ -206,9 +206,8 @@ SHD.C = {
      own names, not Reddit's; bridge.js repeats the literals because it has no access to
      this file, and test/run.js asserts the two agree. */
   BRIDGE: {
-    request: 'shd:load-more',       // window event, isolated world -> main world
-    selKey: 'shdPartialSel',        // <html data-shd-partial-sel>   which element to call
-    methodKey: 'shdPartialMethod',  // <html data-shd-partial-method> which method to call
+    request: 'shd:load-more',       // bubbles from the selected partial
+    driving: 'data-shd-driving',
     resultKey: 'shdLoadMore',       // <html data-shd-load-more>      ok | no-partial | ...
     navigated: 'shd:navigated'      // window event, main world -> isolated: a page-realm
                                     // pushState/replaceState just committed — re-read location

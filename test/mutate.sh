@@ -933,14 +933,9 @@ mutate "document order beats placement and the thread never continues" run \
     const all = [...document.querySelectorAll(SEL)];
     const free = all.filter(p => !p.closest(ITEM));"
 
-# The pick crosses the bridge as a selector only the chosen element matches. Reverting to
-# "both sides querySelector the same string" re-splits the two worlds: the isolated world
-# stamps its preferred partial while the main world drives the first one in document
-# order — one element stamped, a different one driven, measured twice in the fixture.
-mutate "the two worlds pick different partials again" run \
-  src/core/paginator.js "    target.setAttribute(DRIVING, '');
-    root.dataset[C.BRIDGE.selKey] = \`\${C.LAZY_LOADER}[\${DRIVING}]\`;" \
-                        "    root.dataset[C.BRIDGE.selKey] = SEL;"
+# A request must be sent from the selected partial.
+mutate "the selected partial loses its marker" run \
+  src/core/paginator.js "    target.setAttribute(DRIVING, '');" "    ;"
 
 # Live testing clicked Reddit's own "N more replies" control on a live thread: it works logged
 # out and the pipeline rendered everything it loaded. The delegated control is that click,

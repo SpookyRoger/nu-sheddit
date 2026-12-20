@@ -322,6 +322,8 @@ SHD.account = (() => {
   const votable = (btns) => nativeState(btns) !== null || active();
 
   function vote(col, m, kind, dir) {
+    // A readable Reddit vote state cannot override an account opt-out.
+    if (!SHD.settings.account) return;
     const btns = nativeButtons(m.source, kind);
     if (dir === 1 ? btns.up : btns.down) {
       if (votable(btns)) return cast(col, m, kind, dir, btns);
@@ -347,6 +349,7 @@ SHD.account = (() => {
     }).then((late) => {
       delete col.dataset.shdVoteWait;
       if (!col.isConnected) return;
+      if (!SHD.settings.account) return; // The switch may have changed during hydration.
       if (late) return cast(col, m, kind, dir, late);
       reportMiss(dir === 1 ? 'upvote' : 'downvote', m);
       markMiss(col, kind);
@@ -369,6 +372,11 @@ SHD.account = (() => {
    */
   function midcol(m, kind = 'post') {
     const arrow = (dir, label) => {
+      if (!SHD.settings.account) {
+        return h(`div.arrow.${dir === 1 ? 'up' : 'down'}`, {
+          'aria-hidden': 'true', title: 'Voting disabled in Nu Sheddit settings', style: 'cursor: default'
+        });
+      }
       const el = h(`div.arrow.${dir === 1 ? 'up' : 'down'}`, {
         role: 'button', tabindex: '0', 'aria-label': label,
         onclick: (e) => { e.preventDefault(); if (!SHD.dom.userAction(e)) return; vote(col, m, kind, dir); }

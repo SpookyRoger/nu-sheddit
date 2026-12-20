@@ -21,34 +21,27 @@
  * So the rule is: if you are calling a method Reddit's own JavaScript defined, it goes
  * through here. Everything else should not.
  *
- * WHY IT TAKES THE SELECTOR AS DATA
- * This file cannot import contracts.js — different world, no shared globals. Rather than
- * duplicate Reddit's selectors here and let them rot, the isolated side writes what to
- * call onto <html> as data attributes and we read them back off the shared DOM.
- * contracts.js stays the single point of breakage.
- *
- * Communication is deliberately primitive-only: a bare event plus data attributes. Passing
- * objects through CustomEvent.detail across worlds is not reliably structured-cloned, and
- * the shared DOM always is.
+ * Pagination uses the event target itself. The marker coordinates the two worlds
+ * but is visible to page scripts. Only the fixed pagination operation is supported.
  */
 (() => {
   /* Must match SHD.C.BRIDGE in src/config/contracts.js — asserted by test/run.js. */
   const REQUEST = 'shd:load-more';
-  const SEL_KEY = 'shdPartialSel';
-  const METHOD_KEY = 'shdPartialMethod';
+  const PARTIAL = 'faceplate-partial';
+  const DRIVING = 'data-shd-driving';
   const RESULT_KEY = 'shdLoadMore';
   const NAVIGATED = 'shd:navigated';
 
-  addEventListener(REQUEST, () => {
+  addEventListener(REQUEST, event => {
     const root = document.documentElement;
+    const fp = event.target;
     let result = 'no-partial';
     try {
-      const sel = root.dataset[SEL_KEY];
-      const method = root.dataset[METHOD_KEY];
-      const fp = sel ? document.querySelector(sel) : null;
-      if (!fp) result = 'no-partial';
-      else if (typeof fp[method] !== 'function') result = 'no-method';
-      else { fp[method](); result = 'ok'; }
+      if (fp?.localName === PARTIAL && fp.isConnected && fp.hasAttribute(DRIVING)) {
+        fp.removeAttribute(DRIVING);
+        if (typeof fp.loadContent !== 'function') result = 'no-method';
+        else { fp.loadContent(); result = 'ok'; }
+      }
     } catch (err) {
       result = 'threw';
       console.warn('[sheddit] bridge could not load the next page', err);
