@@ -905,64 +905,30 @@ const overlaps = (a, b) =>
    *   2. The layout must not move. A theme is paint; if switching one shifts a row by a
    *      pixel, a token has escaped into geometry.
    * ================================================================== */
-  console.log('\n\x1b[1mLAYOUT GEOMETRY — THEMES\x1b[0m');
+  console.log('\n\x1b[1mLAYOUT GEOMETRY — NIGHT THEME\x1b[0m');
   {
     const { page, pageErrors } = await open(browser, origin, PATHS.listing, '#shd-root .thing.link');
     const ids = await page.evaluate(() => SHD.theme.ids);
-    check('the bundle registers more than one theme', ids.length > 1, ids.join(','));
+    check('night is the sole registered theme', ids.length === 1 && ids[0] === 'night', ids.join(','));
 
-    const measure = () => page.evaluate(() => {
-      const de = document.documentElement;
-      const rows = [...document.querySelectorAll('#siteTable > .thing.link')];
-      const rect = (e) => e.getBoundingClientRect();
-      const title = document.querySelector('#shd-root a.title');
-      return {
-        lefts: [...new Set(rows.map(e => Math.round(rect(e).left * 10) / 10))],
-        widths: [...new Set(rows.map(e => Math.round(rect(e).width * 10) / 10))],
-        hOverflow: de.scrollWidth - de.clientWidth,
-        pageBg: getComputedStyle(document.body).backgroundColor,
-        titleColor: title ? getComputedStyle(title).color : null,
-        font: getComputedStyle(document.body).fontFamily.split(',')[0].replace(/"/g, '')
-      };
-    });
-
-    const seen = {};
-    for (const id of ids) {
-      await page.evaluate((t) => SHD.theme.apply(t), id);
-      for (const w of [360, 1280]) {
-        await page.setViewport({ width: w, height: 900 });
-        const m = await measure();
-        if (w === 1280) seen[id] = m;
-        check(`${id} has no horizontal overflow at ${w}px`, m.hOverflow <= 0,
-          `+${m.hOverflow}px — this theme's font is ${m.font}`);
-        check(`${id} keeps every row on one left offset at ${w}px`, m.lefts.length === 1,
-          `lefts: [${m.lefts}]`);
-        check(`${id} keeps every row one width at ${w}px`, m.widths.length === 1,
-          `widths: [${m.widths}]`);
-      }
+    for (const w of [360, 1280]) {
+      await page.setViewport({ width: w, height: 900 });
+      const m = await page.evaluate(() => {
+        const de = document.documentElement;
+        const rows = [...document.querySelectorAll('#siteTable > .thing.link')];
+        const rect = (e) => e.getBoundingClientRect();
+        return {
+          lefts: [...new Set(rows.map(e => Math.round(rect(e).left * 10) / 10))],
+          widths: [...new Set(rows.map(e => Math.round(rect(e).width * 10) / 10))],
+          hOverflow: de.scrollWidth - de.clientWidth
+        };
+      });
+      check(`night has no horizontal overflow at ${w}px`, m.hOverflow <= 0, `+${m.hOverflow}px`);
+      check(`night keeps every row on one left offset at ${w}px`, m.lefts.length === 1, `lefts: [${m.lefts}]`);
+      check(`night keeps every row one width at ${w}px`, m.widths.length === 1, `widths: [${m.widths}]`);
     }
 
-    // Paint changed, layout did not. Both halves matter: identical colours would mean the
-    // palette never arrived, and different geometry would mean a theme touched the metrics.
-    const bgs = new Set(ids.map(id => seen[id].pageBg));
-    check('every theme paints a different page background', bgs.size === ids.length,
-      [...bgs].join(' | '));
-    check('every theme paints its own link colour',
-      new Set(ids.map(id => seen[id].titleColor)).size === ids.length,
-      ids.map(id => `${id}=${seen[id].titleColor}`).join(' '));
-    check('no theme moves a row',
-      new Set(ids.map(id => `${seen[id].lefts}|${seen[id].widths}`)).size === 1,
-      ids.map(id => `${id}: ${seen[id].lefts}/${seen[id].widths}`).join(' '));
-
-    // The blackout is themed too. This is the flash the whole document_start dance exists
-    // to prevent: with nothing declared on <html>, a dark theme opened on a white page.
-    await page.evaluate(() => SHD.theme.apply('night'));
     const blank = await page.evaluate(() => {
-      // .shd-active has to come OFF. The blackout is the state before we have rendered
-      // anything, and old-reddit.css paints <html> once we are active — leaving that class
-      // on made this assertion pass with the blackout rule deleted, because the active
-      // background happens to be the same colour. Green for the wrong reason is worse than
-      // red: reproduce the real pre-render state instead.
       const cl = document.documentElement.classList;
       cl.remove('shd-active');
       cl.add('shd-gate');
@@ -971,22 +937,10 @@ const overlaps = (a, b) =>
       cl.add('shd-active');
       return bg;
     });
-    check('the pre-render blackout takes the theme\'s colour, not white',
-      blank === 'rgb(15, 17, 21)', `html background while blanked: ${blank}`);
+    check('the pre-render blackout takes the compact split colour, not white',
+      blank === 'rgb(16, 19, 24)', `html background while blanked: ${blank}`);
 
-    // And the button is genuinely clickable — not covered by a header sibling, not zero-sized.
-    await page.setViewport({ width: 1280, height: 900 });
-    await page.evaluate(() => SHD.theme.apply('classic'));
-    await page.click('.shd-theme-btn[data-theme="sepia"]');
-    const afterClick = await page.evaluate(() => ({
-      theme: document.documentElement.getAttribute('data-shd-theme'),
-      bg: getComputedStyle(document.body).backgroundColor
-    }));
-    check('clicking a theme button in a real engine repaints the page',
-      afterClick.theme === 'sepia' && afterClick.bg === 'rgb(232, 223, 204)',
-      JSON.stringify(afterClick));
-
-    check('no page errors during theme switching', pageErrors.length === 0, pageErrors.join(' | '));
+    check('no page errors checking night theme', pageErrors.length === 0, pageErrors.join(' | '));
     await page.close();
   }
 

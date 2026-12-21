@@ -1,15 +1,15 @@
 /* Kept in step with SHD.settings in src/config/contracts.js by a test in test/run.js —
-   this page cannot import that file, so the list is duplicated and asserted instead.
-   `theme` is the one non-boolean setting; its control is a <select>, not a checkbox. */
+   this page cannot import that file, so the list is duplicated and asserted instead. */
 const DEFAULTS = {
   listing: true, comments: true, chrome: true, profiles: true,
   compactRows: true, showThumbnails: true, showNsfwThumbnails: false, autoPaginate: true,
   inlineVideo: true, inlineImages: true, redirectOldReddit: true, account: true,
-  theme: 'classic'
+  expandoAfterTitle: true,
+  titleSize: 18, bodySize: 14, thumbSize: 70, rowGap: 16, sidebarWidth: 300
 };
 
 const controls = [...document.querySelectorAll('[data-k]')];
-const read = (c) => (c.type === 'checkbox' ? c.checked : c.value);
+const read = (c) => (c.type === 'checkbox' ? c.checked : (c.type === 'number' || c.type === 'range') ? Number(c.value) : c.value);
 const write = (c, v) => { if (c.type === 'checkbox') c.checked = !!v; else c.value = v; };
 
 chrome.storage.sync.get('settings').then(({ settings }) => {

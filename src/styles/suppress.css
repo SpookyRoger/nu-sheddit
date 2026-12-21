@@ -20,8 +20,13 @@
  * background on <html> also stops Reddit's own body background propagating to the canvas,
  * which is the other half of the same flash. themes.css sets --shd-blank per theme and is
  * delivered at document_start for exactly this rule; the fallback is classic's white. */
-html.shd-gate { background: var(--shd-blank, #ffffff); }
+html.shd-gate { background: var(--shd-blank, #101318) !important; }
 html.shd-gate body { visibility: hidden !important; }
+html.shd-gate body > *:not(#shd-loading) {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 
 /* The blackout's occupant on a FIRST load, once it has lasted long enough to need one.
  *

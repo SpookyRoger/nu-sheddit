@@ -653,7 +653,7 @@ function serveFixtures({ secure = false } = {}) {
     // applied to the gate. A page-world recorder logs every <html> class transition,
     // because the failure being hunted is a TRANSIENT: the blackout dropping while
     // neither it nor the layout is up is a flash no post-load read can see.
-    if (/\/slowstream\//.test(pathname)) {
+    if (/\/(?:slowstream|earlystream)\//.test(pathname)) {
       body = body.replace('<body>', `<body><script>
         window.__shdGateTrace = [];
         (function () {
@@ -682,7 +682,9 @@ function serveFixtures({ secure = false } = {}) {
           log();
         })();
       </script>`);
-      const cut = body.lastIndexOf('</body>');
+      const isDelayedPosts = /\/r\/slowstream\//.test(pathname);
+      const articleAt = body.indexOf('<article>');
+      const cut = isDelayedPosts && articleAt !== -1 ? articleAt : body.lastIndexOf('</body>');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.write(body.slice(0, cut));
       setTimeout(() => { try { res.end(body.slice(cut)); } catch { /* client gone */ } },
@@ -717,7 +719,8 @@ const PATHS = {
   pager: '/r/pager/',           // faceplate-partial with a working loadContent()
   spa: '/r/spa/',               // page-world router intercepts sort navs like live Reddit
   paintProbe: '/r/paintprobe/', // records whether the blackout beat the body's first content
-  slowStream: '/r/slowstream/', // a LISTING delivered the way real Reddit delivers: streamed
+  slowStream: '/r/slowstream/', // a LISTING whose posts are delayed past the first tick
+  earlyStream: '/r/earlystream/', // posts arrive at t=0; closing tags held back
   slowStreamOther: '/search/slowstream/',  // the same delivery on a route nobody takes
   commentPager: '/r/programming/comments/link1/pager/',   // a thread that lazy-loads
   lazyVotes: '/r/programming/comments/link1/lazyvotes/',  // signed in; vote rows mount on intersection

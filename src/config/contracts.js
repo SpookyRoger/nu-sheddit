@@ -1054,11 +1054,16 @@ SHD.settings = {
      handed to Reddit's own editor; Reddit's page code makes the request it would have made
      had the reader used Reddit's button — see PRIVACY.md. */
   account: true,
-  /* Which palette to paint in. The ids live in src/config/themes.js, which also owns the
-     fallback: anything not on that list resolves to 'classic'. This is the one setting
-     that is not a boolean, and the only one a page can change by itself — the header's
-     theme buttons write it. */
-  theme: 'classic'
+  /* Place image [+] expando button inline on the right side of post titles instead of
+     before the entry. */
+  expandoAfterTitle: true,
+  /* Customizable display sizes (px), applied as CSS custom properties on <html> so
+     changes repaint live without tearing down the page. Validated by settings.js RANGES. */
+  titleSize: 18,
+  bodySize: 14,
+  thumbSize: 70,
+  rowGap: 16,
+  sidebarWidth: 300
 };
 
 /* There is deliberately no `pruneAfterRender`. It shipped as a documented memory

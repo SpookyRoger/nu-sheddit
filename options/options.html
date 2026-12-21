@@ -5,7 +5,8 @@
   body { font: 13px Verdana, Arial, sans-serif; padding: 14px; width: 320px; }
   h1 { font-size: 15px; margin: 0 0 10px; }
   label { display: block; margin: 7px 0; }
-  select { font: 12px Verdana, Arial, sans-serif; margin-left: 6px; }
+  select, input[type="number"] { font: 12px Verdana, Arial, sans-serif; margin-left: 6px; }
+  input[type="number"] { width: 64px; }
   .note { color: #888; font-size: 11px; margin-top: 12px; line-height: 1.5; }
   .hint { color: #888; font-size: 11px; }
   #host-warning { background: #fff6d5; border: 1px solid #e0c96e; padding: 8px;
@@ -21,15 +22,12 @@
   <button id="host-grant">Grant access</button>
 </div>
 
-<label>Theme
-  <select data-k="theme">
-    <option value="classic">classic — old reddit as it was</option>
-    <option value="slate">slate — softened greys</option>
-    <option value="sepia">sepia — warm paper, serif</option>
-    <option value="night">night — dark, low contrast</option>
-    <option value="carbon">carbon — near-black, monospaced</option>
-  </select>
-</label>
+<label><input type="checkbox" data-k="expandoAfterTitle"> Place image [+] button on the right side of post titles <span class="hint">(also in the header settings dropdown)</span></label>
+<label>Post title size (px) <input type="number" data-k="titleSize" min="12" max="24" step="1"></label>
+<label>Comment text size (px) <input type="number" data-k="bodySize" min="11" max="22" step="1"></label>
+<label>Thumbnail size (px) <input type="number" data-k="thumbSize" min="40" max="120" step="2"></label>
+<label>Row spacing (px) <input type="number" data-k="rowGap" min="4" max="28" step="1"></label>
+<label>Sidebar width (px) <input type="number" data-k="sidebarWidth" min="180" max="400" step="10"></label>
 
 <label><input type="checkbox" data-k="listing"> Restyle listings</label>
 <label><input type="checkbox" data-k="comments"> Restyle comments</label>
@@ -63,9 +61,8 @@
 </p>
 
 <p class="note">
-  The theme can also be switched from the buttons at the right of Nu Sheddit's own header,
-  which is quicker — this dropdown is here for when “Header &amp; sidebar” is off and there
-  is no header to switch from.
+  Element sizes and the image [+] button position can also be changed live from the
+  <strong>settings</strong> dropdown at the right of Nu Sheddit’s header.
 </p>
 
 <p class="note">

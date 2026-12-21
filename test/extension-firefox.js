@@ -368,56 +368,39 @@ async function until(expr, { timeout = 15000, step = 120 } = {}) {
       `blackout dropped at ${JSON.stringify(flashes.map(e => e.t))}ms with nothing of ours up ` +
       `— the reported flash: the not-started unblank firing on a page we were about to take`);
 
-    // The counterweight — the protection the unblank exists for: a route nobody will
-    // take must STILL unblank at the first tick, or the hold blanks pages we are about
-    // to disown (an unhandled route carrying shreddit-post elements, like a thread on a
-    // profile post).
+    await goto(origin + PATHS.earlyStream);
+    await until(`document.querySelector('#shd-root .thing.link')`);
+    const earlyTrace = (await run(`return window.__shdGateTrace;`)) || [];
+    const earlyRevealAt = (earlyTrace.find(e => e.active) || {}).t;
+    const earlyFlashes = earlyTrace.filter(e => !e.gate && !e.active);
+    check('streamed posts render before the HTML stream finishes (document_start)',
+      typeof earlyRevealAt === 'number' && earlyRevealAt < 1000,
+      `early reveal at ${earlyRevealAt}ms`);
+    check('...with zero flashes from first paint to reveal',
+      earlyFlashes.length === 0, `blackout dropped at ${JSON.stringify(earlyFlashes.map(e => e.t))}ms`);
+
+    // The counterweight: a route nobody will take must never be blanked at all.
     await goto(origin + PATHS.slowStreamOther);
     const otherTrace = (await run(`return window.__shdGateTrace;`)) || [];
-    const drop = otherTrace.find(e => !e.gate);
-    check('an unhandled route still unblanks at the first tick, not at stream end',
-      !!drop && drop.t > 1300 && drop.t < 2400,
-      `gate dropped at ${drop && drop.t}ms — later than the 2600ms stream end means the ` +
-      `hold is blanking pages it will never render`);
+    check('an unhandled route is never blanked at all',
+      otherTrace.every(e => !e.gate),
+      `gate appeared at ${JSON.stringify(otherTrace.filter(e => e.gate).map(e => e.t))}ms`);
 
-    /* ============================================================== *
-     * THE THEME TIE, UNDER GECKO'S CASCADE
-     * ============================================================== */
-    console.log('\n\x1b[1mFIREFOX EXTENSION — THEMES\x1b[0m');
-    // Same trap as Chromium: themes.css arrives at document_start, old-reddit.css at
-    // document_idle, so the palette rides entirely on selector specificity. Gecko owns
-    // its own cascade order for injected sheets — asserted, not assumed.
-    // (Back to the listing first: the section above ends on an unhandled route, where
-    // there is no header to click.)
+    console.log('\n\x1b[1mFIREFOX EXTENSION — NIGHT THEME\x1b[0m');
     await goto(origin + PATHS.listing);
-    await until(`document.querySelector('.shd-theme-btn[data-theme="night"]')`);
-    await clickTheme('night');
+    await until(`document.querySelector('#shd-header .shd-settings-toggle')`);
     const themed = await run(`
       return {
         attr: document.documentElement.getAttribute('data-shd-theme'),
         bodyBg: getComputedStyle(document.body).backgroundColor,
-        titleColor: getComputedStyle(document.querySelector('#shd-root a.title')).color
+        titleColor: getComputedStyle(document.querySelector('#shd-root a.title')).color,
+        themeBtns: document.querySelectorAll('.shd-theme-btn').length
       };`);
-    check('clicking a theme button applies it', themed.attr === 'night', themed.attr);
-    check('the palette beats the base block despite loading BEFORE it',
-      themed.bodyBg === 'rgb(15, 17, 21)' && themed.titleColor === 'rgb(127, 176, 255)',
+    check('night theme is applied by default with no multi-theme buttons',
+      themed.attr === 'night' && themed.themeBtns === 0, JSON.stringify(themed));
+    check('the night palette paints the page',
+      themed.bodyBg === 'rgb(16, 19, 24)' && themed.titleColor === 'rgb(139, 184, 255)',
       `bg ${themed.bodyBg}, link ${themed.titleColor}`);
-
-    // Reload: the choice comes back through Firefox's real storage.sync, read by the
-    // document_start preload — themes.js's await chrome.storage.sync.get, round-tripped.
-    let persisted = {};
-    for (let i = 0; i < 10 && persisted.attr !== 'night'; i++) {
-      await goto(origin + PATHS.listing);
-      await until(`document.querySelector('#shd-root .thing.link')`);
-      persisted = await run(`
-        return {
-          attr: document.documentElement.getAttribute('data-shd-theme'),
-          bodyBg: getComputedStyle(document.body).backgroundColor
-        };`);
-    }
-    check('the choice survives a reload (chrome.storage.sync round trip in Firefox)',
-      persisted.attr === 'night' && persisted.bodyBg === 'rgb(15, 17, 21)',
-      JSON.stringify(persisted));
     await clickTheme('classic');
 
     /* ============================================================== *

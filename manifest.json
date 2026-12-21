@@ -50,32 +50,16 @@
       "all_frames": false,
       "css": [
         "src/styles/suppress.css",
-        "src/styles/themes.css"
+        "src/styles/themes.css",
+        "src/styles/old-reddit.css"
       ],
       "js": [
+        "src/core/early-gate.js",
         "src/config/contracts.js",
         "src/core/settings.js",
         "src/core/route.js",
         "src/config/themes.js",
-        "src/core/gate.js"
-      ]
-    },
-    {
-      "matches": [
-        "*://reddit.com/*",
-        "*://www.reddit.com/*",
-        "*://sh.reddit.com/*"
-      ],
-      "exclude_matches": [
-        "*://old.reddit.com/*",
-        "*://*.reddit.com/media*"
-      ],
-      "run_at": "document_idle",
-      "all_frames": false,
-      "css": [
-        "src/styles/old-reddit.css"
-      ],
-      "js": [
+        "src/core/gate.js",
         "src/core/dom.js",
         "src/core/model.js",
         "src/core/media.js",

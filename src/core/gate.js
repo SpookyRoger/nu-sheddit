@@ -145,24 +145,26 @@ SHD.gate = (() => {
    * event later. The host cannot change for a document's lifetime, so this is a latch.
    */
   function blank() {
-    if (!SHD.route.rendersHost()) return false;
+    if (!SHD.route.rendersHost() || SHD.route.classify() === SHD.route.OTHER) return false;
     document.documentElement.classList.add('shd-gate');
     return true;
   }
 
   function arm() {
-    if (!blank()) return;
+    if (!SHD.route.rendersHost()) return;
     document.documentElement.setAttribute('data-shd-version', VERSION);
-    scheduleCheck();
     watchNativeModal();
+    if (!blank()) return;
+    scheduleCheck();
     // The first scheduled check is 1500ms out, but an interstitial is usually `complete`
     // within a few hundred. Decide the one case that is safe to decide early: no posts
     // AND nowhere for posts to go means this is not our kind of page, so stop blanking it.
-    // Anything involving whether we RENDERED has to wait for the pipeline, which does not
-    // run until document_idle — deciding that here would fail every page prematurely.
+    // Anything involving whether we RENDERED has to wait for the pipeline, which may still
+    // be awaiting settings — deciding that here would fail every page prematurely.
     addEventListener('load', () => {
       if (revealed || stopped()) return;
       const why = nothingToRender();
+      if (why === 'empty-feed' && engaged && SHD.pipeline?.renderEmpty?.()) return;
       if (why) unblank(why);
     }, { once: true });
   }
@@ -245,7 +247,10 @@ SHD.gate = (() => {
   function nothingToRender() {
     if (sourceCount() > 0) return null;     // sources exist: rendering them is our job
     if (!hasFeedContainer()) return 'no-feed-container';
-    if (!feedIsPopulated()) return 'empty-feed';
+    if (!feedIsPopulated()) {
+      try { if (document.querySelector(SHD.C.FEED_PARTIAL)) return null; } catch { /* ignore */ }
+      return 'empty-feed';
+    }
     return null;
   }
 
@@ -400,6 +405,11 @@ SHD.gate = (() => {
          inference branch of emptyFeedReason() becomes available, and it is the terminal
          state this branch used to lack. */
       if (why === 'empty-feed' && engaged && SHD.pipeline?.renderEmpty?.()) return;
+      const mode = SHD.route?.classify?.(location.pathname);
+      if (document.readyState === 'loading' && mode && mode !== SHD.route.OTHER) {
+        if (waited < MAX_WAIT_MS) return scheduleCheck();
+        return fail('no-content', { sources: 0, waited });
+      }
       unblank(why);
       if (waited < MAX_WAIT_MS) scheduleCheck();
       return;
@@ -540,7 +550,7 @@ SHD.gate = (() => {
    * page we cannot render left a permanently blank screen with no failsafe. That is the
    * precise failure this whole module exists to prevent.
    */
-  function resetForRoute() {
+  function resetForRoute(served = false) {
     if (released) return;                 // the user asked for native Reddit; respect it
     const wasRevealed = revealed;
     failed = false;
@@ -564,12 +574,13 @@ SHD.gate = (() => {
     // is already on and our stylesheet should stay live for the incoming rows.
     if (!wasRevealed) {
       blank();
-      // ...but do not re-blank a page we have already established has nothing to render.
-      // pipeline.js boots at document_idle, which can land either side of `load`, so
-      // without this the early unblank gets undone and the user stares at white until the
-      // next 1500ms tick.
-      const why = document.readyState === 'complete' ? nothingToRender() : null;
-      if (why) unblank(why);
+      // ...but do not re-blank a served page we have already established has nothing to render.
+      // Only on a served document: on a pre-commit SPA navigation the DOM still belongs to
+      // the outgoing route, so nothingToRender() would unblank prematurely against it.
+      if (served) {
+        const why = document.readyState === 'complete' ? nothingToRender() : null;
+        if (why) unblank(why);
+      }
     } else {
       // Mid-session, our root is about to go and the incoming feed may be seconds away:
       // hold the window with the loading line instead of an empty themed void (bug 86).

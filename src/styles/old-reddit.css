@@ -24,72 +24,52 @@
  */
 
 html.shd-active {
-  /* ---------- the classic palette (also the fallback for every theme) ---------- */
-  --shd-font: Verdana, Arial, Helvetica, sans-serif;
+  /* ---------- the compact split palette (sole theme) ---------- */
+  --shd-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --shd-title-font: var(--shd-font);
-  --shd-title-size: 16px;
-  --shd-title-weight: normal;
-  --shd-radius: 0px;
+  --shd-title-size: 18px;
+  --shd-title-weight: 600;
+  --shd-body-size: 14px;
+  --shd-thumb-size: 70px;
+  --shd-radius: 6px;
   --shd-shadow: none;
-  --shd-thread-style: dotted;
-  --shd-row-gap: 10px;               /* vertical only — see the file header */
-  --shd-body-line: 1.4;
+  --shd-thread-style: solid;
+  --shd-row-gap: 16px;               /* vertical only — see the file header */
+  --shd-body-line: 1.55;
 
-  --shd-page-bg: #dae0e6;
-  --shd-bg: #ffffff;
-  /* old reddit's right rail is an UNBOXED column — the widgets inside it carry their own
-     borders, `.side` itself is transparent. Transparent rather than deleted so a theme can
-     still box its sidebar: on a dark palette a card edge is what separates the rail from
-     the page, and classic is the only palette chasing old reddit pixel for pixel. */
-  --shd-panel: transparent;
-  --shd-panel-border: transparent;
-  --shd-text: #000000;
-  --shd-meta: #888888;
-  --shd-link: #0000ff;
-  --shd-visited: #551a8b;
-  --shd-accent: #336699;
-  --shd-border: #cccccc;
-  --shd-topbar-bg: #cee3f8;          /* old reddit's #header is pale blue, not grey */
-  --shd-topbar-text: #000000;
-  --shd-header-bg: #cee3f8;          /* the sort-tab strip */
-  --shd-header-border: #5f99cf;
-  --shd-tab-text: #ff4500;           /* unselected sort tabs are orangered on old reddit */
-  --shd-hover-bg: #dbeaf9;
-  --shd-upvote: #ff8b60;
-  --shd-downvote: #9494ff;
-  --shd-nsfw: #ff0000;          /* old reddit's nsfw stamp was plain red */
-  /* One dim grey for the rank, the score and the vote arrows — old reddit uses #c6c6c6 for
-     all three, which is what puts the score BELOW the tagline in the visual hierarchy
-     rather than level with it. Named --shd-dim rather than --shd-arrow since the rename. */
-  --shd-dim: #c6c6c6;
-  --shd-thumb-bg: #eff1f3;
-  --shd-thumb-border: #d3d5d7;
-  --shd-code-bg: #f7f7f8;
-  --shd-quote-border: #c5c1ad;
-  --shd-quote-text: #444444;
-  --shd-thread-line: #ddddff;   /* old reddit's thread line is blue-tinted, not neutral */
-  /* The selftext box on the comments page, from OLD-REDDIT.md's measurement: #fafafa inside
-     a 1px accent border, radius 7. The radius gets its own token rather than --shd-radius
-     because old reddit draws THIS box rounded while everything else is square — classic's
-     --shd-radius is rightly 0 and must stay 0. */
-  --shd-selftext-bg: #fafafa;
+  --shd-page-bg: #101318;
+  --shd-bg: #14181f;
+  --shd-panel: #191e27;
+  --shd-panel-border: #252c38;
+  --shd-row-hover: #1a202a;
+  --shd-row-border: #323d50;
+  --shd-text: #dce2ec;
+  --shd-meta: #8490a3;
+  --shd-link: #8bb8ff;
+  --shd-visited: #9ea6b8;
+  --shd-accent: #5fa0ff;
+  --shd-border: #252c38;
+  --shd-topbar-bg: #0d1014;
+  --shd-topbar-text: #f0f4fa;
+  --shd-header-bg: #161b23;
+  --shd-header-border: #28303e;
+  --shd-tab-text: #8ea0ba;
+  --shd-hover-bg: #222a36;
+  --shd-upvote: #ff7847;
+  --shd-downvote: #7e8fff;
+  --shd-nsfw: #ff6e6e;
+  --shd-dim: #5d6778;
+  --shd-thumb-bg: #1d232d;
+  --shd-thumb-border: #2b3443;
+  --shd-code-bg: #0e1116;
+  --shd-quote-border: #384457;
+  --shd-quote-text: #a5b1c4;
+  --shd-thread-line: #273140;
+  --shd-selftext-bg: #191e27;
   --shd-selftext-radius: 7px;
 
-  /* The inline video box. 640px is old reddit's expando width, and it is a CAP rather than
-     a size: the element is max-width:100% underneath it, so a narrow window shrinks it and
-     the post row never widens to fit a video. It must also stay clear of the right rail —
-     .shd-selfpost reserves no gutter, so an uncapped player would slide under the sidebar
-     on a wide window. THEMES MUST NOT TOUCH THIS — it is layout, not palette. */
   --shd-video-max: 640px;
 
-  /* The right rail, and the gutter the content column reserves for it. These MUST agree:
-     a float intrudes by its MARGIN box, so if the reserved gutter is smaller, every row
-     that vertically overlaps the sidebar gets squeezed narrower than the rows below it.
-     That shipped — the rail's margin box was 338px against a 320px gutter, so rows
-     alongside the sidebar wrapped 18px short and the right edge stepped.
-     #shd-sidebar is border-box so padding and border come out of --shd-side-w, which
-     makes its margin box exactly --shd-gutter. Checked by test/geometry.js.
-     THEMES MUST NOT TOUCH THESE — see the file header. */
   --shd-side-w: 300px;
   --shd-side-gap: 10px;
   --shd-gutter: calc(var(--shd-side-w) + var(--shd-side-gap) * 2);
@@ -116,8 +96,8 @@ html.shd-active body:not(:has(.configured-xpromo-modal)) {
 #shd-header {
   background: var(--shd-topbar-bg);
   border-bottom: 1px solid var(--shd-header-border);
-  padding: 4px 10px;
-  font-size: 10px;
+  padding: 6px 12px;
+  font-size: 11px;
   display: flex;
   flex-wrap: wrap;              /* see the note on flex-wrap below */
   align-items: center;
@@ -130,49 +110,18 @@ html.shd-active body:not(:has(.configured-xpromo-modal)) {
   text-decoration: none;
 }
 
-/* ---------- theme switcher ----------
- *
- * Sits at the right end of the header row (margin-left:auto), and wraps onto its own line
- * on a narrow viewport rather than pushing the header wide — see the flex-wrap note below;
- * this row is eight buttons long and is exactly the kind of thing that overflowed at 360px.
- *
- * Structure lives here rather than in themes.css on purpose: themes.css is palettes only,
- * so every structural rule stays under the checks in test/css-lint.js.
- */
-.shd-themebar {
+/* ---------- header controls & settings dropdown ---------- */
+.shd-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 3px;
+  gap: 6px;
   margin-left: auto;
 }
-.shd-themebar .shd-themelabel { color: var(--shd-meta); }
-.shd-theme-btn {
-  font: inherit;
-  line-height: 14px;
-  padding: 2px 6px;
-  border: 1px solid transparent;
-  border-radius: var(--shd-radius);
-  background: none;
-  color: var(--shd-accent);
-  cursor: pointer;
-}
-.shd-theme-btn:hover { background: var(--shd-hover-bg); }
-.shd-theme-btn.selected {
-  background: var(--shd-header-bg);
-  border-color: var(--shd-header-border);
-  color: var(--shd-text);
-  font-weight: bold;
-}
-/* The adult-thumbnail toggle. Shaped like a theme button so the bar reads as one strip,
-   but its ON state uses --shd-nsfw rather than the header colours: this is the one control
-   whose state changes what is on screen in a room, so "is it on" has to be answerable at a
-   glance rather than by comparing two similar shades. */
 .shd-nsfw-btn {
   font: inherit;
   line-height: 14px;
   padding: 2px 6px;
-  margin-left: 6px;
   border: 1px solid var(--shd-thumb-border);
   border-radius: var(--shd-radius);
   background: none;
@@ -180,11 +129,6 @@ html.shd-active body:not(:has(.configured-xpromo-modal)) {
   cursor: pointer;
 }
 .shd-nsfw-btn:hover { background: var(--shd-hover-bg); }
-/* The ink is the PAGE's background, not white. Both fills here are theme-owned, and a
-   hardcoded white over them inverts where the palette is dark: measured, white on night's
-   --shd-nsfw (#ff6b6b) is 2.78:1 and on carbon's (#ff4500) 3.44:1, under the 4.5 floor and
-   under even the 3:1 large-text one. --shd-bg is dark exactly where the fill is light, so
-   the pair stays legible in all five without adding a token to five palettes (bug 43). */
 .shd-nsfw-btn.selected {
   background: var(--shd-nsfw);
   border-color: var(--shd-nsfw);
@@ -192,15 +136,107 @@ html.shd-active body:not(:has(.configured-xpromo-modal)) {
   font-weight: bold;
 }
 
-/* The swatch is painted per theme in themes.css, next to that theme's palette. */
-.shd-theme-btn .shd-swatch {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 4px;
-  vertical-align: -1px;
-  border: 1px solid rgba(0, 0, 0, 0.3);
-  background: var(--shd-bg);
+.shd-settings {
+  position: relative;
+  z-index: 21;
+}
+.shd-settings-toggle {
+  font: inherit;
+  line-height: 14px;
+  padding: 2px 7px;
+  border: 1px solid var(--shd-thumb-border);
+  border-radius: var(--shd-radius);
+  background: none;
+  color: var(--shd-accent);
+  cursor: pointer;
+}
+.shd-settings-toggle:hover { background: var(--shd-hover-bg); }
+.shd-settings-toggle[aria-expanded="true"] {
+  background: var(--shd-header-bg);
+  border-color: var(--shd-header-border);
+  color: var(--shd-text);
+}
+.shd-settings-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  width: 248px;
+  box-sizing: border-box;
+  text-align: left;
+  font-size: 11px;
+  color: var(--shd-text);
+  background: var(--shd-panel);
+  border: 1px solid var(--shd-header-border);
+  border-radius: var(--shd-radius);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+.shd-settings-menu[hidden] { display: none; }
+.shd-settings-heading {
+  font-size: 10px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--shd-meta);
+  margin: 0 0 8px;
+}
+.shd-settings-row {
+  margin: 0 0 8px;
+}
+.shd-settings-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 2px;
+}
+.shd-size-val {
+  color: var(--shd-meta);
+  font-variant-numeric: tabular-nums;
+}
+.shd-size-range {
+  display: block;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--shd-accent);
+  cursor: pointer;
+}
+.shd-settings-sep {
+  border: 0;
+  border-top: 1px solid var(--shd-border);
+  margin: 8px 0;
+}
+.shd-settings-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--shd-text);
+}
+.shd-settings-check input {
+  margin: 0;
+  accent-color: var(--shd-accent);
+}
+.shd-settings-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.shd-settings-reset {
+  font: inherit;
+  padding: 2px 8px;
+  border: 1px solid var(--shd-border);
+  border-radius: var(--shd-radius);
+  background: var(--shd-thumb-bg);
+  color: var(--shd-meta);
+  cursor: pointer;
+}
+.shd-settings-reset:hover {
+  background: var(--shd-hover-bg);
+  color: var(--shd-text);
 }
 
 /* ---------- tab menu ---------- */
@@ -232,10 +268,42 @@ html.shd-active body:not(:has(.configured-xpromo-modal)) {
   color: var(--shd-text);
   font-weight: bold;
 }
+/* Topbar pill navigation links */
+#shd-header .tabmenu li a {
+  display: block;
+  padding: 3px 9px;
+  color: var(--shd-meta);
+  text-decoration: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--shd-radius);
+  font-size: 12px;
+}
+#shd-header .tabmenu li.selected a {
+  background: var(--shd-hover-bg);
+  border-color: var(--shd-header-border);
+  color: var(--shd-topbar-text);
+  font-weight: 600;
+}
+/* Sleek underline sort tabs under the header */
 .shd-tabmenu-wrap {
   border-bottom: 1px solid var(--shd-header-border);
   background: var(--shd-header-bg);
-  padding: 4px 10px 0;
+  padding: 2px 12px 0;
+}
+.shd-tabmenu-wrap .tabmenu li a {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 7px 10px 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.shd-tabmenu-wrap .tabmenu li.selected a {
+  color: var(--shd-text);
+  font-weight: 600;
+  border-bottom-color: var(--shd-accent);
 }
 /* The "links from:" window, under the sort tabs on top/controversial. Same visual
    language as the comments page's sort strip — small, dim, the current one bold — so the
@@ -316,7 +384,7 @@ html.shd-active #shd-loading.shd-loading-over {
   /* No padding: with --shd-panel transparent (classic) the rail is an unboxed column and an
      inset would just push its text out of line with the content column. The 10px margin is
      what separates it from the feed, and it is what --shd-gutter is derived from. */
-  padding: 0;
+  padding: 12px 14px;
   background: var(--shd-panel);
   border: 1px solid var(--shd-panel-border);
   border-radius: var(--shd-radius);
@@ -342,11 +410,22 @@ html.shd-active #shd-loading.shd-loading-over {
      13px, and the columns have to be wide enough for four-digit ranks (infinite scroll caps
      at 40 pages, so ranks reach four digits) and five-digit scores. It grew again, from 82,
      when live testing read `218586` off a live front page: see the gutter on .rank below. */
-  padding: 0 0 0 88px;
-  margin: 0 0 var(--shd-row-gap) 0;
+  padding: 8px 96px 8px 88px;
+  padding-top: calc(var(--shd-row-gap) * 0.5);
+  padding-bottom: calc(var(--shd-row-gap) * 0.5);
+  margin: 0;
+  border-bottom: 1px solid var(--shd-row-border);
+  border-radius: var(--shd-radius);
+  transition: background 90ms;
   min-height: 42px;
 }
-.thing.link.compact { margin-bottom: calc(var(--shd-row-gap) - 4px); }
+.thing.link:hover { background: var(--shd-row-hover); }
+.thing.link.compact {
+  padding-top: max(4px, calc(var(--shd-row-gap) * 0.45));
+  padding-bottom: max(4px, calc(var(--shd-row-gap) * 0.45));
+}
+.shd-selfpost .thing.link { border-bottom: 0; padding-right: 10px; }
+.shd-selfpost .thing.link:hover { background: transparent; }
 .thing.link.shd-hidden { display: none; }
 /* What a signed-in hide leaves behind: one muted line with Reddit's own undo behind it. */
 .shd-hidden-stub { color: var(--shd-meta); font-size: 11px; padding: 0 0 var(--shd-row-gap) 88px; }
@@ -395,7 +474,7 @@ html.shd-active #shd-loading.shd-loading-over {
 .thing .rank {
   position: absolute;
   left: 0;
-  top: 15px;                     /* old reddit floats the rank with margin-top:15px */
+  top: calc(var(--shd-row-gap) * 0.5 + 14px);
   box-sizing: content-box;
   width: 36px;
   padding-right: 6px;
@@ -403,6 +482,7 @@ html.shd-active #shd-loading.shd-loading-over {
   color: var(--shd-dim);
   font-family: Arial, Helvetica, sans-serif;
   font-size: 16px;
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 
@@ -413,10 +493,12 @@ html.shd-active #shd-loading.shd-loading-over {
 .midcol {
   position: absolute;
   left: 42px;                    /* 36px rank + its 6px gutter — see .thing .rank above */
+  top: calc(var(--shd-row-gap) * 0.5);
   width: 43px;
   text-align: center;
   font-size: 13px;
   font-weight: bold;
+  font-variant-numeric: tabular-nums;
   color: var(--shd-dim);
 }
 .midcol .arrow {
@@ -460,8 +542,8 @@ html.shd-active #shd-loading.shd-loading-over {
 .thumbnail {
   float: left;
   box-sizing: border-box;
-  width: 70px;
-  height: 70px;
+  width: var(--shd-thumb-size);
+  height: var(--shd-thumb-size);
   margin: 0 5px 2px 0;
   overflow: hidden;
   border-radius: var(--shd-radius);
@@ -486,7 +568,7 @@ html.shd-active #shd-loading.shd-loading-over {
 .thumbnail.default::after {
   display: block;
   text-align: center;
-  line-height: 68px;   /* 70px box less its 1px border, top and bottom */
+  line-height: calc(var(--shd-thumb-size) - 2px);
   font-size: 11px;
   color: var(--shd-meta);
 }
@@ -501,7 +583,7 @@ html.shd-active #shd-loading.shd-loading-over {
 .thumbnail.nsfw::after {
   display: block;
   text-align: center;
-  line-height: 68px;   /* 70px box less its 1px border, top and bottom */
+  line-height: calc(var(--shd-thumb-size) - 2px);
   font-size: 11px;
   font-weight: bold;
   color: var(--shd-nsfw);
@@ -512,7 +594,7 @@ html.shd-active #shd-loading.shd-loading-over {
 .thumbnail.spoiler::after {
   display: block;
   text-align: center;
-  line-height: 68px;   /* 70px box less its 1px border, top and bottom */
+  line-height: calc(var(--shd-thumb-size) - 2px);
   font-size: 11px;
   font-weight: bold;
   color: var(--shd-meta);
@@ -588,7 +670,40 @@ html.shd-active #shd-loading.shd-loading-over {
 .tagline { font-size: 10px; color: var(--shd-meta); }
 .tagline a { color: var(--shd-meta); text-decoration: none; }
 .tagline .author { color: var(--shd-accent); }
-.tagline .subreddit { color: var(--shd-accent); font-weight: bold; }
+.tagline .subreddit {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--shd-hover-bg);
+  color: var(--shd-accent);
+  font-weight: 600;
+}
+.shd-row-meta {
+  position: absolute;
+  right: 10px;
+  top: calc(var(--shd-row-gap) * 0.5 + 6px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--shd-meta);
+}
+.shd-comment-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--shd-panel);
+  border: 1px solid var(--shd-row-border);
+  color: var(--shd-text);
+  text-decoration: none;
+  font-weight: 600;
+}
+.shd-comment-pill:hover {
+  border-color: var(--shd-accent);
+  color: var(--shd-accent);
+}
 /* User flair, old reddit's `span.flair`: a small grey pill after the author. Theme tokens
    rather than old reddit's literal #f5f5f5/#ddd/#545454 so dark palettes keep contrast. */
 .tagline .flair {
@@ -781,6 +896,16 @@ html.shd-active #shd-loading.shd-loading-over {
 .expando-button::before { content: '+'; }
 .expando-button.expanded::before { content: '\2212'; }   /* a real minus, not a hyphen */
 .expando-button:hover { border-color: var(--shd-accent); color: var(--shd-accent); }
+.expando-button.shd-expando-inline {
+  float: none;
+  display: inline-block;
+  vertical-align: middle;
+  width: 20px;
+  height: 20px;
+  margin: 0 0 0 6px;
+  font: bold 14px/18px monospace;
+  border-radius: var(--shd-radius);
+}
 .expando {
   display: flow-root;
   clear: both;
@@ -1133,7 +1258,7 @@ html.shd-active #shd-loading.shd-loading-over {
 }
 
 .usertext-body {
-  font-size: 14px;
+  font-size: var(--shd-body-size);
   line-height: var(--shd-body-line);
   padding: 2px 0;
   max-width: 60em;
@@ -1260,4 +1385,8 @@ html.shd-active #shd-loading p { margin: 0; }
 @media (max-width: 1100px) {
   html.shd-active { --shd-gutter: 0px; }
   #shd-sidebar { display: none; }
+}
+@media (max-width: 640px) {
+  .shd-row-meta { display: none; }
+  .thing.link { padding-right: 10px; }
 }

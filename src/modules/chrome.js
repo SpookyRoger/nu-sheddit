@@ -10,6 +10,24 @@ SHD.chrome = (() => {
   /* route.js owns the sort list so classify() can never disagree with the tabs we
      render — see the comment there. */
   const SORTS = SHD.route.SORTS;
+  let openSettings = null;
+
+  const SIZE_FIELDS = [
+    { key: 'titleSize',    label: 'Post titles',   min: 12,  max: 24,  step: 1 },
+    { key: 'bodySize',     label: 'Comment text',  min: 11,  max: 22,  step: 1 },
+    { key: 'thumbSize',    label: 'Thumbnails',    min: 40,  max: 120, step: 2 },
+    { key: 'rowGap',       label: 'Row spacing',   min: 4,   max: 28,  step: 1 },
+    { key: 'sidebarWidth', label: 'Sidebar width', min: 180, max: 400, step: 10 }
+  ];
+
+  function closeSettings() {
+    if (!openSettings) return;
+    openSettings.menu.hidden = true;
+    openSettings.toggle.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('click', openSettings.onDocClick, true);
+    document.removeEventListener('keydown', openSettings.onKey, true);
+    openSettings = null;
+  }
 
   function header() {
     if (document.querySelector('#shd-header')) return;
@@ -42,7 +60,7 @@ SHD.chrome = (() => {
            so it and everything after it form the right-hand cluster; the corner is the
            end of it. Null only with the account setting off; a logged-out reader gets
            the one-word `logged out` link, which is how the header says so. */
-        themeBar(),
+        controlsBar(),
         SHD.account.headerAccount()
       ])
     );
@@ -71,34 +89,132 @@ SHD.chrome = (() => {
     }, 'nsfw thumbnails');
   }
 
-  /**
-   * The theme switcher.
-   *
-   * One button per registered theme, rendered from SHD.theme.LIST so the bar cannot
-   * disagree with the palettes — the same relationship the sort tabs have with route.SORTS,
-   * and for the same reason: we shipped a tab once that routed somewhere we did not handle
-   * (bug 10), and a button that paints nothing would be that bug in a new costume.
-   *
-   * A click repaints immediately and persists afterwards; it does NOT re-render the page.
-   * See SHD.theme.apply() and the storage listener in pipeline.js.
-   */
-  function themeBar() {
-    const active = SHD.theme.current();
-    return h('div.shd-themebar', { role: 'group', 'aria-label': 'colour theme' }, [
-      h('span.shd-themelabel', { text: 'theme:' }),
-      ...SHD.theme.LIST.map(t => h('button.shd-theme-btn', {
-        type: 'button',
-        'data-theme': t.id,
-        title: t.note,
-        'aria-pressed': t.id === active ? 'true' : 'false',
-        class: t.id === active ? 'selected' : null,
-        onclick: e => e.isTrusted && SHD.theme.set(t.id)
-      }, [
-        h('span.shd-swatch', { 'aria-hidden': 'true' }),
-        t.label
-      ])),
-      nsfwToggle()
+  /** Right-hand header controls: NSFW toggle and display settings dropdown. */
+  function controlsBar() {
+    return h('div.shd-controls', { role: 'group', 'aria-label': 'display controls' }, [
+      nsfwToggle(),
+      settingsMenu()
     ]);
+  }
+
+  /** Dropdown for live element sizes and expando placement. */
+  function settingsMenu() {
+    const defaults = SHD.preferences?.DEFAULTS || {};
+    const current = SHD.settings || {};
+    const sliderRefs = [];
+
+    const rows = SIZE_FIELDS.map(f => {
+      const val = typeof current[f.key] === 'number' ? current[f.key] : defaults[f.key];
+      const readout = h('span.shd-size-val', { text: `${val}px` });
+      const input = h('input.shd-size-range', {
+        type: 'range',
+        'data-setting': f.key,
+        min: String(f.min),
+        max: String(f.max),
+        step: String(f.step),
+        value: String(val),
+        'aria-label': f.label,
+        oninput: () => {
+          const n = Number(input.value);
+          readout.textContent = `${n}px`;
+          SHD.theme.applySizes({ ...SHD.settings, [f.key]: n });
+        },
+        onchange: (e) => {
+          if (!SHD.dom.userAction(e)) return;
+          const n = Number(input.value);
+          readout.textContent = `${n}px`;
+          SHD.theme.applySizes({ ...SHD.settings, [f.key]: n });
+          SHD.pipeline.setSetting(f.key, n);
+        }
+      });
+      sliderRefs.push({ key: f.key, input, readout });
+      return h('div.shd-settings-row', null, [
+        h('div.shd-settings-row-head', null, [
+          h('span.shd-size-label', { text: f.label }),
+          readout
+        ]),
+        input
+      ]);
+    });
+
+    const expandoCheck = h('input', {
+      type: 'checkbox',
+      'data-setting': 'expandoAfterTitle',
+      checked: current.expandoAfterTitle ? '' : null,
+      onchange: (e) => {
+        if (!SHD.dom.userAction(e)) return;
+        SHD.pipeline.setSetting('expandoAfterTitle', expandoCheck.checked);
+      }
+    });
+    expandoCheck.checked = !!current.expandoAfterTitle;
+
+    const resetBtn = h('button.shd-settings-reset', {
+      type: 'button',
+      text: 'Reset sizes',
+      onclick: async (e) => {
+        if (!SHD.dom.userAction(e)) return;
+        const next = { ...SHD.settings };
+        for (const ref of sliderRefs) {
+          const def = defaults[ref.key];
+          if (typeof def !== 'number') continue;
+          ref.input.value = String(def);
+          ref.readout.textContent = `${def}px`;
+          next[ref.key] = def;
+        }
+        SHD.theme.applySizes(next);
+        for (const ref of sliderRefs) {
+          const def = defaults[ref.key];
+          if (typeof def === 'number') await SHD.pipeline.setSetting(ref.key, def);
+        }
+      }
+    });
+
+    const menu = h('div.shd-settings-menu', {
+      role: 'dialog',
+      'aria-label': 'Display settings',
+      hidden: true
+    }, [
+      h('div.shd-settings-heading', { text: 'Display sizes' }),
+      ...rows,
+      h('hr.shd-settings-sep'),
+      h('label.shd-settings-check', null, [
+        expandoCheck,
+        'Image [+] right of title'
+      ]),
+      h('div.shd-settings-foot', null, [resetBtn])
+    ]);
+
+    const toggle = h('button.shd-settings-toggle', {
+      type: 'button',
+      'aria-haspopup': 'true',
+      'aria-expanded': 'false',
+      text: 'settings \u25be'
+    });
+
+    const wrap = h('span.shd-settings', null, [toggle, menu]);
+    const onDocClick = (e) => { if (!wrap.contains(e.target)) closeSettings(); };
+    const onKey = (e) => { if (e.key === 'Escape') { closeSettings(); toggle.focus(); } };
+
+    toggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (!SHD.dom.userAction(e)) return;
+      if (openSettings && openSettings.menu === menu) { closeSettings(); return; }
+      closeSettings();
+      // Sync controls from current settings on open.
+      for (const ref of sliderRefs) {
+        const val = typeof SHD.settings[ref.key] === 'number' ? SHD.settings[ref.key] : defaults[ref.key];
+        ref.input.value = String(val);
+        ref.readout.textContent = `${val}px`;
+      }
+      expandoCheck.checked = !!SHD.settings.expandoAfterTitle;
+      menu.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+      openSettings = { menu, toggle, onDocClick, onKey };
+      document.addEventListener('click', onDocClick, true);
+      document.addEventListener('keydown', onKey, true);
+    });
+
+    return wrap;
   }
 
   /** Sort tabs for listing pages; overview/comments/submitted on a profile. */
@@ -205,9 +321,10 @@ SHD.chrome = (() => {
    * "r/aww". pipeline.js rebuilds both on the next flush.
    */
   function reset() {
+    closeSettings();
     document.querySelector('#shd-sidebar')?.remove();
     document.querySelector('#shd-header')?.remove();
   }
 
-  return { header, tabMenu, themeBar, nsfwToggle, timeMenu, sidebar, reset };
+  return { header, tabMenu, controlsBar, settingsMenu, nsfwToggle, timeMenu, sidebar, reset };
 })();

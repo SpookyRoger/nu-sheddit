@@ -64,7 +64,7 @@ globalThis.SHD = globalThis.SHD || {};
   }
 
   function collect(root) {
-    if (SHD.gate.stopped) return;
+    if (!root || SHD.gate.stopped) return;
     const sels = selectorsFor(mode);
     if (!sels.length) return;
     for (const sel of sels) {
@@ -113,6 +113,7 @@ globalThis.SHD = globalThis.SHD || {};
   function unreadProfileComment() {
     const known = `${C.COMMENT}, ${C.PROFILE_COMMENT}`;
     const scope = document.querySelector(C.FEED) || document.body;
+    if (!scope) return null;
     for (const el of scope.querySelectorAll('*')) {
       const tag = el.tagName.toLowerCase();
       if (!tag.includes('-') || !tag.includes('comment')) continue;
@@ -133,6 +134,10 @@ globalThis.SHD = globalThis.SHD || {};
       root.querySelectorAll?.(sel).forEach(revive);
     }
     collect(root);
+    if (!SHD.gate.revealed && !SHD.gate.stopped && (mode === R.LISTING || mode === R.PROFILE) &&
+        (root.matches?.(C.FEED_EMPTY) || root.querySelector?.(C.FEED_EMPTY))) {
+      renderEmpty();
+    }
   }
 
   function retry(el) {
@@ -174,6 +179,7 @@ globalThis.SHD = globalThis.SHD || {};
     scheduled = false;
     if (SHD.gate.stopped) { queue.clear(); return; }
     if (!queue.size) return;
+    if (!document.body) { schedule(); return; }
 
     const items = [...queue].sort((a, b) =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
@@ -182,6 +188,11 @@ globalThis.SHD = globalThis.SHD || {};
     let rendered = 0;
     for (const el of items) {
       if (isDone(el) || !el.isConnected || !matchesRoute(el)) continue;
+      if (document.readyState === 'loading' && mode === R.COMMENTS &&
+          el.tagName.toLowerCase() === C.COMMENT && !el.querySelector(C.COMMENT_BODY)) {
+        pending.add(el);
+        continue;
+      }
       try {
         const tag = el.tagName.toLowerCase();
         let ok = false;
@@ -347,7 +358,7 @@ globalThis.SHD = globalThis.SHD || {};
         }
       }
     });
-    observer.observe(document.body, {
+    observer.observe(document.documentElement, {
       childList: true, subtree: true, attributes: true,
       attributeFilter: [...new Set([
         ...Object.values(C.POST_ATTR), ...Object.values(C.COMMENT_ATTR),
@@ -369,7 +380,7 @@ globalThis.SHD = globalThis.SHD || {};
     mode = next;
     // A new page is a fresh attempt: clear the previous one's failure screen and re-arm
     // the deadline. No-ops if the user has released the page to native Reddit.
-    SHD.gate.resetForRoute();
+    SHD.gate.resetForRoute(served);
     /* PARKED, not removed. This used to drop our rows the instant a route changed, which
        left the reader with a loading line over an empty viewport for as long as the next
        page took — measured at five seconds on a live username click, with the main thread
@@ -434,9 +445,9 @@ globalThis.SHD = globalThis.SHD || {};
         .forEach(p => p.removeAttribute(C.MARK));
     }
     observe();
-    collect(document.body);
+    collect(document.body || document.documentElement);
     // Nothing on the page yet is normal (streamed content); the observer will catch up.
-    schedule();
+    if (queue.size) schedule();
     // ...unless Reddit has already said there is nothing coming, in which case the answer
     // is in the document we were served and there is no reason to make the reader look at
     // native Reddit for a deadline tick first. Declines unless it is certain — see
@@ -453,13 +464,24 @@ globalThis.SHD = globalThis.SHD || {};
     // cannot read produces no rows, no error card and no waiting flag, for ever. That is
     // the silent hand-back this module exists to prevent, reached through its own
     // shortcut. The tick settles the mid-session case, which is what it is for.
-    if (served) renderEmpty();
+    if (served) {
+      renderEmpty();
+      if (document.readyState === 'loading') {
+        addEventListener('DOMContentLoaded', () => {
+          if (SHD.gate.stopped) return;
+          collect(document.body || document.documentElement);
+          if (!SHD.gate.revealed) renderEmpty();
+        }, { once: true });
+      }
+    }
   }
 
   async function loadSettings() {
     try {
-      const stored = await chrome.storage.sync.get('settings');
-      if (stored?.settings) Object.assign(SHD.settings, stored.settings);
+      const settings = SHD.settingsReady
+        ? await SHD.settingsReady
+        : (await chrome.storage.sync.get('settings'))?.settings;
+      if (settings) Object.assign(SHD.settings, settings);
     } catch { /* storage unavailable — defaults are fine */ }
   }
 
@@ -514,13 +536,10 @@ globalThis.SHD = globalThis.SHD || {};
         const changed = Object.keys(next).filter(k => SHD.settings[k] !== next[k]);
         if (!changed.length) return;
         Object.assign(SHD.settings, next);
-        SHD.theme.apply(SHD.settings.theme);
-        // A theme is paint, not structure: the palette is custom properties on <html>, so
-        // the whole page has already repainted by the line above. Tearing the render down
-        // for it would throw away scroll position and every page the paginator has loaded —
-        // on a forty-page feed, switching to the dark theme would send the user back to the
-        // top. Background-only preferences do not affect the render either.
-        const structural = changed.filter(k => !['theme', 'redirectOldReddit'].includes(k));
+        SHD.theme.apply();
+        SHD.theme.applySizes(SHD.settings);
+        const nonStructural = ['redirectOldReddit', 'titleSize', 'bodySize', 'thumbSize', 'rowGap', 'sidebarWidth'];
+        const structural = changed.filter(k => !nonStructural.includes(k));
         if (!structural.length) return;
         rerender();
       });
@@ -615,12 +634,14 @@ globalThis.SHD = globalThis.SHD || {};
                    setSetting, renderEmpty, rerender };
 
   (async function boot() {
+    if (!R.rendersHost()) return;
     await loadSettings();
     // themes.js already applied whatever storage held, at document_start, to keep the
     // pre-render blackout from flashing white. This is the authoritative pass: it runs
     // against the settings object the rest of the pipeline reads, and it repairs the case
     // where that early read lost a race or storage was unavailable to it.
-    SHD.theme.apply(SHD.settings.theme);
+    SHD.theme.apply();
+    SHD.theme.applySizes(SHD.settings);
     watchSettings();
     R.onChange(onRoute);
     R.start();

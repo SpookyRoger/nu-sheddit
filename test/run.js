@@ -3343,7 +3343,7 @@ async function boot(html, url, setup) {
     // The whole shell, not just the list: this is the half of the report that was easy to
     // miss, because "no posts" sounds like it should cost you the posts.
     check('the header is built', !!doc.querySelector('#shd-header'));
-    check('the theme bar is built', !!doc.querySelector('#shd-header .shd-themebar'));
+    check('the controls bar is built', !!doc.querySelector('#shd-header .shd-controls'));
     check('the sort tabs are built', !!doc.querySelector('#shd-root .shd-tabmenu-wrap .tabmenu'));
     check('the sidebar is built', !!doc.querySelector('#shd-sidebar'));
     check('the listing container exists and is empty',
@@ -3717,31 +3717,31 @@ async function boot(html, url, setup) {
     // Unasserted until now, and a reordering would break the packed extension while the dev
     // harness kept working — the exact asymmetry that hid the pagination bug for weeks.
     const isolated = manifest.content_scripts.filter(cs => (cs.world || 'ISOLATED') === 'ISOLATED');
-    const startScripts = isolated.filter(cs => cs.run_at === 'document_start').flatMap(cs => cs.js || []);
-    const idleScripts = isolated.filter(cs => cs.run_at === 'document_idle').flatMap(cs => cs.js || []);
+    const shredditStart = isolated.filter(cs =>
+      cs.run_at === 'document_start' && !(cs.js || []).includes('src/core/oldreddit.js'));
+    const startScripts = shredditStart.flatMap(cs => cs.js || []);
+    const startCss = shredditStart.flatMap(cs => cs.css || []);
+    check('early-gate.js runs first at document_start',
+      startScripts[0] === 'src/core/early-gate.js', JSON.stringify(startScripts));
     check('gate.js runs at document_start (or native Reddit flashes first)',
       startScripts.includes('src/core/gate.js'), JSON.stringify(startScripts));
     // The gate's not-started branch asks route.classify() whether the URL is one the
-    // pipeline will take, and on a streamed page that tick fires BEFORE document_idle —
-    // route.js delivered at idle answers undefined there, which silently reverts to
-    // unblank-and-flash (bug 83). Position, not just presence, is the contract.
+    // pipeline will take, and on a streamed page that tick fires before pipeline engages.
     check('route.js is delivered at document_start, before gate.js consults it',
       startScripts.includes('src/core/route.js') &&
       startScripts.indexOf('src/core/route.js') < startScripts.indexOf('src/core/gate.js'),
       JSON.stringify(startScripts));
-    // Same reasoning, one flash further on: the blackout paints before we render anything,
-    // so a dark theme that is only applied at document_idle shows a white page first. Both
-    // halves have to arrive at document_start — the palette (--shd-blank, in themes.css)
-    // and the code that puts the attribute on <html> (themes.js).
-    const startCss = isolated.filter(cs => cs.run_at === 'document_start').flatMap(cs => cs.css || []);
     check('themes.js runs at document_start (or a dark theme flashes white first)',
       startScripts.includes('src/config/themes.js'), JSON.stringify(startScripts));
-    check('themes.css is delivered at document_start, with the blackout it colours',
-      startCss.includes('src/styles/themes.css') && startCss.includes('src/styles/suppress.css'),
+    check('suppress.css, themes.css, and old-reddit.css are delivered at document_start (themes before old-reddit)',
+      startCss.includes('src/styles/suppress.css') &&
+      startCss.includes('src/styles/themes.css') &&
+      startCss.includes('src/styles/old-reddit.css') &&
+      startCss.indexOf('src/styles/themes.css') < startCss.indexOf('src/styles/old-reddit.css'),
       JSON.stringify(startCss));
     check('pipeline.js is the LAST script the manifest loads',
-      idleScripts[idleScripts.length - 1] === 'src/core/pipeline.js',
-      `manifest ends with ${idleScripts[idleScripts.length - 1]}`);
+      startScripts[startScripts.length - 1] === 'src/core/pipeline.js',
+      `manifest ends with ${startScripts[startScripts.length - 1]}`);
     const bundleOrder = fs.readFileSync(path.join(__dirname, '..', 'build.js'), 'utf8')
       .match(/'src\/[^']+\.js'/g).map(s => s.slice(1, -1));
     check('...and the last one the dev bundle concatenates',
@@ -4208,8 +4208,8 @@ async function boot(html, url, setup) {
     const nsfwRow = () => doc.querySelector('#shd-root .thing.link[data-fullname="t3_nsfw1"]');
     const rows = () => doc.querySelectorAll('#shd-root .thing.link').length;
 
-    check('the header renders the toggle beside the theme buttons',
-      !!btn() && btn().closest('.shd-themebar') !== null);
+    check('the header renders the toggle in the controls bar',
+      !!btn() && btn().closest('.shd-controls') !== null);
     check('it reads the setting rather than assuming a state',
       btn().getAttribute('aria-pressed') === 'false' && !btn().classList.contains('selected'));
     check('its label says what it governs', btn().textContent === 'nsfw thumbnails');
@@ -5534,23 +5534,13 @@ async function boot(html, url, setup) {
       doc.querySelector('.shd-loadmore')?.textContent);
   }
 
-  console.log('\n\x1b[1mTHEMES\x1b[0m');
+  console.log('\n\x1b[1mNIGHT THEME, SETTINGS DROPDOWN & EXPANDO POSITION\x1b[0m');
   {
-    /**
-     * Boot a listing page with a working chrome.storage, so the theme can be read at
-     * document_start and written back on a click.
-     */
-    async function bootThemed(settings) {
-      const listeners = [];
-      const dom = new JSDOM(listingPage(), {
-        url: 'https://www.reddit.com/', runScripts: 'outside-only', pretendToBeVisual: true,
-        virtualConsole: new VirtualConsole()
-      });
-      const { window } = dom, doc = window.document;
-      window.IntersectionObserver = class { observe() {} disconnect() {} unobserve() {} };
-      let stored = { settings };
-      const writes = [];
-      window.chrome = {
+    const listeners = [];
+    const writes = [];
+    let stored = { settings: { listing: true, comments: true, chrome: true } };
+    const { window, doc } = await boot(listingPage(), 'https://www.reddit.com/', (w) => {
+      w.chrome = {
         storage: {
           sync: {
             get: async () => stored,
@@ -5559,102 +5549,80 @@ async function boot(html, url, setup) {
           onChanged: { addListener: (fn) => listeners.push(fn) }
         }
       };
-      window.eval(BUNDLE);
-      await waitFor(() => doc.querySelectorAll('#shd-root .thing.link').length === POSTS.length);
-      return { window, doc, listeners, writes, get stored() { return stored; } };
-    }
+    });
+    const themeOf = () => doc.documentElement.getAttribute('data-shd-theme');
+    check('night is the sole default theme', themeOf() === 'night' && window.SHD.theme.ids.join(',') === 'night',
+      `${themeOf()} / ${window.SHD.theme.ids.join(',')}`);
+    check('no multi-theme switcher buttons remain in the header',
+      doc.querySelectorAll('.shd-theme-btn').length === 0);
 
-    const themeOf = (doc) => doc.documentElement.getAttribute('data-shd-theme');
-    const buttons = (doc) => [...doc.querySelectorAll('.shd-theme-btn')];
+    const toggle = doc.querySelector('#shd-header .shd-settings-toggle');
+    const menu = doc.querySelector('#shd-header .shd-settings-menu');
+    check('the header settings dropdown starts hidden', !!toggle && !!menu && menu.hidden === true);
 
-    {
-      const { window, doc } = await bootThemed({ listing: true, comments: true, chrome: true });
-      const registered = window.SHD.theme.LIST;
+    toggle.click();
+    check('clicking settings opens the dropdown',
+      menu.hidden === false && toggle.getAttribute('aria-expanded') === 'true');
 
-      check('a default page is painted classic', themeOf(doc) === 'classic', themeOf(doc));
-      check('the header carries one button per registered theme',
-        buttons(doc).length === registered.length,
-        `${buttons(doc).length} buttons vs ${registered.length} themes`);
-      check('every button names a theme the registry knows',
-        buttons(doc).every(b => window.SHD.theme.ids.includes(b.getAttribute('data-theme'))),
-        buttons(doc).map(b => b.getAttribute('data-theme')).join(','));
-      check('exactly one button is marked selected',
-        buttons(doc).filter(b => b.classList.contains('selected')).length === 1);
-      check('and it is the theme actually applied',
-        buttons(doc).find(b => b.classList.contains('selected'))?.getAttribute('data-theme') === 'classic');
-      check('the pressed state is exposed to assistive tech',
-        buttons(doc).filter(b => b.getAttribute('aria-pressed') === 'true').length === 1);
+    doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    check('Escape closes the settings dropdown',
+      menu.hidden === true && toggle.getAttribute('aria-expanded') === 'false');
 
-      // The point of the whole feature: a click must repaint, not rebuild. Re-rendering
-      // would throw away scroll position and every page the paginator has loaded.
-      const rootBefore = doc.querySelector('#shd-root');
-      const firstRowBefore = doc.querySelector('#shd-root .thing.link');
-      buttons(doc).find(b => b.getAttribute('data-theme') === 'night').click();
-      check('synthetic theme clicks are ignored', themeOf(doc) === 'classic');
-      window.SHD.theme.set('night');
-      check('clicking a button repaints immediately', themeOf(doc) === 'night', themeOf(doc));
-      check('the selected marker moves with it',
-        buttons(doc).find(b => b.classList.contains('selected'))?.getAttribute('data-theme') === 'night');
-      check('switching theme does not re-render the page',
-        doc.querySelector('#shd-root') === rootBefore &&
-        doc.querySelector('#shd-root .thing.link') === firstRowBefore);
-      check('and does not lose any rows',
-        doc.querySelectorAll('#shd-root .thing.link').length === POSTS.length);
-    }
+    toggle.click();
+    doc.body.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    check('clicking outside closes the settings dropdown', menu.hidden === true);
 
-    {
-      // Persistence, and the shape of the write. A partial write reads to pipeline.js's
-      // storage listener as every absent key changing to undefined.
-      const { window, doc, writes } = await bootThemed({ listing: true, comments: true, chrome: true });
-      window.SHD.theme.set('sepia');
-      await waitFor(() => writes.length > 0);
-      check('the choice is persisted', writes[0]?.settings.theme === 'sepia',
-        JSON.stringify(writes[0]));
-      check('the write carries the whole settings object',
-        ['listing', 'comments', 'chrome'].every(k => k in (writes[0]?.settings || {})),
-        Object.keys(writes[0]?.settings || {}).join(','));
-    }
+    // Changing a size slider repaints CSS vars live without tearing down #shd-root.
+    toggle.click();
+    const rootBefore = doc.querySelector('#shd-root');
+    const titleSlider = menu.querySelector('input[data-setting="titleSize"]');
+    titleSlider.value = '20';
+    titleSlider.dispatchEvent(new window.Event('input', { bubbles: true }));
+    titleSlider.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await waitFor(() => writes.length === 1);
+    check('changing titleSize updates CSS custom property live',
+      doc.documentElement.style.getPropertyValue('--shd-title-size') === '20px',
+      doc.documentElement.style.getPropertyValue('--shd-title-size'));
+    check('size change persists to storage and caches to localStorage',
+      writes[0]?.settings.titleSize === 20 &&
+      JSON.parse(window.localStorage.getItem('shd:sizes') || '{}').titleSize === 20);
+    await hold(100);
+    check('size change does not tear down #shd-root',
+      doc.querySelector('#shd-root') === rootBefore);
 
-    {
-      // A stored theme has to be on the page before the first paint, not after it: the
-      // whole reason themes.js runs at document_start is that a dark theme was preceded by
-      // a white blackout.
-      const { doc } = await bootThemed({ listing: true, comments: true, chrome: true, theme: 'carbon' });
-      check('a stored theme is applied at boot', themeOf(doc) === 'carbon', themeOf(doc));
-      check('and the header reflects it without being told',
-        doc.querySelector('.shd-theme-btn.selected')?.getAttribute('data-theme') === 'carbon');
-    }
+    // Reset sizes restores defaults.
+    menu.querySelector('.shd-settings-reset').click();
+    await waitFor(() => doc.documentElement.style.getPropertyValue('--shd-title-size') === '18px');
+    check('Reset sizes restores default CSS sizes',
+      doc.documentElement.style.getPropertyValue('--shd-title-size') === '18px' &&
+      doc.documentElement.style.getPropertyValue('--shd-row-gap') === '16px' &&
+      doc.documentElement.style.getPropertyValue('--shd-thumb-size') === '70px' &&
+      doc.documentElement.style.getPropertyValue('--shd-side-w') === '300px');
 
-    {
-      // Junk in storage — a theme removed in a later version, a hand-edited sync record.
-      // It must resolve to classic rather than leaving every colour token unresolved.
-      const { doc } = await bootThemed({ listing: true, comments: true, chrome: true, theme: 'not-a-theme' });
-      check('an unknown theme falls back to classic', themeOf(doc) === 'classic', themeOf(doc));
-    }
+    // Verify expando [+] defaults to right of title and moves left of entry when toggled off.
+    const expRow = () => doc.querySelector('#shd-root .thing.link[data-fullname="t3_image1"]');
+    const rightBtn = expRow()?.querySelector('p.title .expando-button.shd-expando-inline');
+    check('by default the image [+] button sits at the right side of p.title', !!rightBtn);
+    rightBtn.click();
+    check('inline [+] opens the expando image',
+      rightBtn.classList.contains('expanded') && !expRow().querySelector('.expando').hasAttribute('hidden'));
+    rightBtn.click();
+    check('inline [-] closes the expando image',
+      rightBtn.classList.contains('collapsed') && expRow().querySelector('.expando').hasAttribute('hidden'));
 
-    {
-      // The other tab / options-page path: a theme change arriving through storage must
-      // repaint on the same terms as a click, and must not tear the render down either.
-      const { doc, listeners } = await bootThemed({ listing: true, comments: true, chrome: true });
-      const rootBefore = doc.querySelector('#shd-root');
-      listeners.forEach(fn => fn({ settings: { newValue:
-        { listing: true, comments: true, chrome: true, theme: 'slate' } } }, 'sync'));
-      await waitFor(() => themeOf(doc) === 'slate');
-      check('a theme change from storage repaints', themeOf(doc) === 'slate', themeOf(doc));
-      await hold(200);      // asserting the teardown does NOT happen
-      check('a theme change from storage does not tear the page down',
-        doc.querySelector('#shd-root') === rootBefore);
-      check('and the buttons follow it',
-        doc.querySelector('.shd-theme-btn.selected')?.getAttribute('data-theme') === 'slate');
+    listeners.forEach(fn => fn({ settings: { newValue:
+      { ...stored.settings, expandoAfterTitle: false } } }, 'sync'));
+    await waitFor(() => !!expRow()?.querySelector('.expando-button') &&
+      !expRow()?.querySelector('p.title .expando-button'));
+    const leftBtn = expRow()?.querySelector('.expando-button');
+    check('turning expandoAfterTitle off moves [+] back before .entry',
+      !!leftBtn && !leftBtn.closest('p.title') && !leftBtn.classList.contains('shd-expando-inline'));
 
-      // ...but a change that carries a theme AND a real setting still goes the long way.
-      listeners.forEach(fn => fn({ settings: { newValue:
-        { listing: false, comments: true, chrome: true, theme: 'night' } } }, 'sync'));
-      await waitFor(() => !doc.querySelector('#shd-root'));
-      check('a theme change bundled with a feature toggle still takes the full path',
-        !doc.querySelector('#shd-root') && themeOf(doc) === 'night',
-        `root: ${!!doc.querySelector('#shd-root')}, theme: ${themeOf(doc)}`);
-    }
+    listeners.forEach(fn => fn({ settings: { newValue:
+      { ...stored.settings, expandoAfterTitle: true } } }, 'sync'));
+    await waitFor(() => !!expRow()?.querySelector('p.title .expando-button.shd-expando-inline'));
+    check('turning expandoAfterTitle back on returns [+] to p.title',
+      !!expRow()?.querySelector('p.title .expando-button.shd-expando-inline'));
   }
 
   console.log('\n\x1b[1mLIVE SETTINGS\x1b[0m');
@@ -6141,8 +6109,6 @@ async function boot(html, url, setup) {
     window.eval(optionsJs);
     await waitFor(() => [...doc.querySelectorAll('input[data-k]')].some(b => b.checked));
 
-    // Not `input[data-k]`: `theme` is a <select>, and scoping this to checkboxes would
-    // report a setting with a perfectly good control as missing.
     const keys = [...doc.querySelectorAll('[data-k]')].map(b => b.dataset.k);
     check('every shipped setting has a control',
       Object.keys(shipped).every(k => keys.includes(k)),
@@ -6150,12 +6116,6 @@ async function boot(html, url, setup) {
     check('every control corresponds to a shipped setting',
       keys.every(k => k in shipped),
       `orphaned: ${keys.filter(k => !(k in shipped)).join(', ')} — a toggle for nothing`);
-
-    const themeOptions = [...doc.querySelectorAll('[data-k="theme"] option')].map(o => o.value);
-    check('the theme dropdown offers exactly the registered themes',
-      themeOptions.join(',') === themeIds.join(','),
-      `options page: ${themeOptions.join(',')} vs themes.js: ${themeIds.join(',')}`);
-    check('the default theme is one of them', themeIds.includes(shipped.theme), shipped.theme);
 
     // options.js keeps its own DEFAULTS because it cannot import contracts.js.
     const defaults = {};
@@ -6193,14 +6153,13 @@ async function boot(html, url, setup) {
       typeof writes[0].settings === 'object' && !Array.isArray(writes[0].settings),
       'pipeline.js reads changes.settings.newValue as a flat object');
 
-    // A <select> reads `.value`, not `.checked`. Handling only checkboxes would have
-    // written `theme: undefined` — silently resetting the user to classic on any change.
-    const sel = doc.querySelector('[data-k="theme"]');
-    sel.value = 'night';
-    sel.dispatchEvent(new window.Event('change'));
+    // Numeric inputs parse integers, not booleans.
+    const sizeInput = doc.querySelector('[data-k="titleSize"]');
+    sizeInput.value = '20';
+    sizeInput.dispatchEvent(new window.Event('change'));
     await waitFor(() => writes.length > 1);
-    check('picking a theme writes the id, not a boolean', writes[1]?.settings.theme === 'night',
-      JSON.stringify(writes[1]?.settings.theme));
+    check('picking a size writes an integer, not a boolean', writes[1]?.settings.titleSize === 20,
+      JSON.stringify(writes[1]?.settings.titleSize));
 
     // --- the host-permission warning ---
     // Firefox treats MV3 host permissions as revocable (and, before its install-time
@@ -7326,8 +7285,8 @@ async function boot(html, url, setup) {
     check('the header carries an account corner', !!doc.querySelector('#shd-header .shd-account'));
     check('...LAST in the header, which is the far right — old reddit\'s #header-bottom-right',
       doc.querySelector('#shd-header').lastElementChild?.classList.contains('shd-account'));
-    check('...after the theme bar, not buried beside it',
-      doc.querySelector('#shd-header .shd-account')?.previousElementSibling?.classList.contains('shd-themebar'));
+    check('...after the controls bar, not buried beside it',
+      doc.querySelector('#shd-header .shd-account')?.previousElementSibling?.classList.contains('shd-controls'));
     check('a reset re-reads rather than remembering', (() => {
       window.SHD.session.reset();
       doc.querySelector('#expand-user-drawer-button').remove();
@@ -9348,21 +9307,25 @@ async function boot(html, url, setup) {
     video.checked = false;
     video.dispatchEvent(new options.window.Event('change'));
     await Promise.all([
-      window.SHD.pipeline.setSetting('inlineImages', false), window.SHD.theme.set('night')
+      window.SHD.pipeline.setSetting('inlineImages', false),
+      window.SHD.pipeline.setSetting('titleSize', 20)
     ]);
-    check('options, header and theme writes from separate contexts are serialized without loss',
+    check('options and header writes from separate contexts are serialized without loss',
       messages === 3 && stored.settings.inlineVideo === false && stored.settings.inlineImages === false &&
-      stored.settings.theme === 'night' && stored.settings.showThumbnails === false);
+      stored.settings.titleSize === 20 && stored.settings.showThumbnails === false);
     const contract = vm.createContext({});
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src/config/contracts.js'), 'utf8'), contract);
     check('the shared settings defaults match every documented extension default',
       Object.keys(window.SHD.preferences.DEFAULTS).length === Object.keys(contract.SHD.settings).length &&
-      Object.entries(window.SHD.preferences.DEFAULTS).every(([key, value]) => contract.SHD.settings[key] === value) &&
-      window.SHD.preferences.THEMES.join(',') === window.SHD.theme.ids.join(','));
+      Object.entries(window.SHD.preferences.DEFAULTS).every(([key, value]) => contract.SHD.settings[key] === value));
     check('the background rejects messages from another extension',
       handler({ type: 'shd:set-setting', key: 'account', value: false }, { id: 'stranger' }, () => {}) === false);
     const invalid = await runtime.sendMessage({ type: 'shd:set-setting', key: '__proto__', value: false });
     check('invalid preference messages fail explicitly without altering storage', invalid.ok === false);
+    const outOfRange = await runtime.sendMessage({ type: 'shd:set-setting', key: 'titleSize', value: 99 });
+    check('out-of-range numeric size writes fail explicitly', outOfRange.ok === false);
+    const nonInt = await runtime.sendMessage({ type: 'shd:set-setting', key: 'titleSize', value: 15.5 });
+    check('non-integer numeric size writes fail explicitly', nonInt.ok === false);
     failNext = true;
     video.checked = true;
     video.dispatchEvent(new options.window.Event('change'));
@@ -9378,9 +9341,12 @@ async function boot(html, url, setup) {
   console.log('\n\x1b[1mTHE ACCOUNT LAYER\'S WIRING\x1b[0m');
   {
     const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
-    const idle = manifest.content_scripts.filter(cs => cs.run_at === 'document_idle').flatMap(cs => cs.js || []);
+    const start = manifest.content_scripts
+      .filter(cs => (cs.world || 'ISOLATED') === 'ISOLATED' && cs.run_at === 'document_start' &&
+        !(cs.js || []).includes('src/core/oldreddit.js'))
+      .flatMap(cs => cs.js || []);
     const bundle = fs.readFileSync(path.join(__dirname, '..', 'build.js'), 'utf8').match(/'src\/[^']+\.js'/g).map(s => s.slice(1, -1));
-    for (const [name, list] of [['manifest', idle], ['dev bundle', bundle]]) {
+    for (const [name, list] of [['manifest', start], ['dev bundle', bundle]]) {
       check(`${name}: session.js and account.js load before the modules that build from them`,
         list.indexOf('src/core/session.js') > -1 &&
         list.indexOf('src/core/session.js') < list.indexOf('src/modules/account.js') &&
@@ -9407,6 +9373,92 @@ async function boot(html, url, setup) {
     check('the account setting ships on, and the options page has its checkbox',
       ctx.SHD.settings.account === true &&
       /data-k="account"/.test(fs.readFileSync(path.join(__dirname, '..', 'options', 'options.html'), 'utf8')));
+  }
+
+  console.log('\n\x1b[1mEARLY GATE, SIZE CACHE & SINGLE STORAGE READ\x1b[0m');
+  {
+    // themes.js always applies night, caches display sizes in localStorage and restores
+    // them synchronously, and never touches localStorage on non-rendered Reddit subdomains.
+    const { doc, window } = await boot(listingPage(), 'https://www.reddit.com/', (w) => {
+      w.localStorage.setItem('shd:sizes', JSON.stringify({
+        titleSize: 19, bodySize: 16, thumbSize: 80, rowGap: 18, sidebarWidth: 260
+      }));
+      w.chrome = {
+        storage: {
+          sync: { get: () => new Promise(() => {}) },   // never resolves
+          onChanged: { addListener() {} }
+        },
+        runtime: { getManifest: () => ({ version: 'test' }) }
+      };
+    });
+    check('night theme is applied synchronously before storage resolves',
+      doc.documentElement.getAttribute('data-shd-theme') === 'night',
+      String(doc.documentElement.getAttribute('data-shd-theme')));
+    check('cached sizes are applied synchronously before storage resolves',
+      doc.documentElement.style.getPropertyValue('--shd-title-size') === '19px' &&
+      doc.documentElement.style.getPropertyValue('--shd-side-w') === '260px',
+      `${doc.documentElement.style.getPropertyValue('--shd-title-size')} / ${doc.documentElement.style.getPropertyValue('--shd-side-w')}`);
+    window.SHD.theme.applySizes({ titleSize: 21, bodySize: 15, thumbSize: 64, rowGap: 10, sidebarWidth: 280 });
+    check('applySizes() updates the synchronous localStorage cache',
+      JSON.parse(window.localStorage.getItem('shd:sizes') || '{}').titleSize === 21,
+      String(window.localStorage.getItem('shd:sizes')));
+
+    const biz = await boot(listingPage(), 'https://business.reddit.com/', (w) => {
+      w.localStorage.clear();
+    });
+    biz.window.SHD.theme.applySizes({ titleSize: 21 });
+    check('non-rendered subdomain does not write localStorage size cache',
+      biz.window.localStorage.getItem('shd:sizes') === null,
+      String(biz.window.localStorage.getItem('shd:sizes')));
+  }
+  {
+    // Boot issues only ONE chrome.storage.sync.get call via shared SHD.settingsReady.
+    let getCalls = 0;
+    const { doc } = await boot(listingPage(), 'https://www.reddit.com/', (w) => {
+      w.chrome = {
+        storage: {
+          sync: { get: async () => { getCalls++; return { settings: { titleSize: 17 } }; } },
+          onChanged: { addListener() {} }
+        },
+        runtime: { getManifest: () => ({ version: 'test' }) }
+      };
+    });
+    check('boot performs a single chrome.storage.sync.get call',
+      getCalls === 1, `got ${getCalls} calls`);
+    check('shared settings promise still applies stored display sizes',
+      doc.documentElement.style.getPropertyValue('--shd-title-size') === '17px',
+      String(doc.documentElement.style.getPropertyValue('--shd-title-size')));
+  }
+  {
+    // While document.readyState === 'loading', 0 sources on a handled route holds shd-gate
+    // instead of unblanking at the 1500ms tick.
+    const feed = listingPage().match(/<shreddit-feed>[\s\S]*<\/shreddit-feed>/)[0];
+    const shell = listingPage().replace(feed, '<shreddit-feed></shreddit-feed>');
+    const { doc } = await boot(shell, 'https://www.reddit.com/r/programming/', (w) => {
+      Object.defineProperty(w.document, 'readyState', { get: () => 'loading', configurable: true });
+    });
+    await hold(1800);
+    check('loading handled route with 0 sources holds shd-gate past the 1500ms tick',
+      doc.documentElement.classList.contains('shd-gate') &&
+      !doc.documentElement.hasAttribute('data-shd-waiting'),
+      `classes="${doc.documentElement.className}" waiting=${doc.documentElement.getAttribute('data-shd-waiting')}`);
+  }
+  {
+    // SPA nav from OTHER (/search/) to LISTING (/r/programming/) must blank and NOT
+    // immediately unblank against the outgoing /search/ DOM.
+    const searchPage = `<!DOCTYPE html><html><head><title>reddit</title></head><body>
+      <shreddit-app><div id="main-content"><h1>Search results</h1></div></shreddit-app>
+      </body></html>`;
+    const { doc, window } = await boot(searchPage, 'https://www.reddit.com/search/?q=cats');
+    await waitFor(() => window.SHD.route.current === window.SHD.route.OTHER);
+    check('setup: unhandled route is not blanked',
+      !doc.documentElement.classList.contains('shd-gate'));
+    window.history.pushState({}, '', '/r/programming/');
+    await waitFor(() => window.SHD.route.current === window.SHD.route.LISTING);
+    check('SPA nav from OTHER to LISTING sets shd-gate without unblanking against outgoing DOM',
+      doc.documentElement.classList.contains('shd-gate') &&
+      !doc.documentElement.hasAttribute('data-shd-waiting'),
+      `classes="${doc.documentElement.className}" waiting=${doc.documentElement.getAttribute('data-shd-waiting')}`);
   }
 
   console.log(`\n\x1b[1m${passed} passed, ${failed} failed\x1b[0m`);

@@ -378,6 +378,9 @@ SHD.listing = (() => {
        control that does nothing — a control that ignores a click is worse than no control
        (bug 62), and that is as true before a report as after one. */
     const box = expandoBox(m);
+    const expBtn = expandoButton(box);
+    const expInline = !!SHD.settings.expandoAfterTitle;
+    if (expBtn && expInline) expBtn.classList.add('shd-expando-inline');
     return h('div.thing.link', {
       dataset: { fullname: m.id, type: m.type, subreddit: m.subreddit },
       class: (m.isSelf ? 'self' : 'linkpost') + (SHD.settings.compactRows ? ' compact' : '')
@@ -385,7 +388,7 @@ SHD.listing = (() => {
       ranked ? h('span.rank', { text: String(rank) }) : null,
       midcol(m),
       thumb(m),
-      expandoButton(box),
+      expInline ? null : expBtn,
       h('div.entry', null, [
         h('p.title', null, [
           /* A video post's title is its comments page (model.js says why); the mp4 is a
@@ -405,7 +408,8 @@ SHD.listing = (() => {
              comments page shows Reddit's full sentence; a listing row has no space for
              one and does not need it. */
           m.removedNotice ? h('span.shd-removed-stamp', { text: 'removed', title: m.removedNotice }) : null,
-          m.domain ? h('span.domain', null, ['(', h('a', { href: m.isSelf ? `/r/${m.subreddit}/` : `//${domain(m.domain)}`, text: domain(m.domain) }), ')']) : null
+          m.domain ? h('span.domain', null, ['(', h('a', { href: m.isSelf ? `/r/${m.subreddit}/` : `//${domain(m.domain)}`, text: domain(m.domain) }), ')']) : null,
+          expInline ? expBtn : null
         ]),
         tagline(m),
         m.removedNotice && SHD.route.current !== SHD.route.COMMENTS && SHD.account.ownsPost(m)
@@ -413,7 +417,17 @@ SHD.listing = (() => {
           : null,
         buttons(m),
         box
-      ])
+      ]),
+      SHD.route.current !== SHD.route.COMMENTS
+        ? h('div.shd-row-meta', null, [
+            h('span.shd-row-age', { title: m.created, text: ago(m.created) }),
+            h('a.shd-comment-pill', {
+              href: m.permalink,
+              title: plural(m.comments || 0, 'comment'),
+              text: String(m.comments || 0)
+            })
+          ])
+        : null
     ]);
   }
 

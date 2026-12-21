@@ -5,17 +5,32 @@ SHD.preferences = (() => {
     listing: true, comments: true, chrome: true, profiles: true,
     compactRows: true, showThumbnails: true, showNsfwThumbnails: false, autoPaginate: true,
     inlineVideo: true, inlineImages: true, redirectOldReddit: true, account: true,
-    theme: 'classic'
+    expandoAfterTitle: true,
+    titleSize: 18, bodySize: 14, thumbSize: 70, rowGap: 16, sidebarWidth: 300
   };
-  const THEMES = ['classic', 'slate', 'sepia', 'night', 'carbon'];
+  const RANGES = {
+    titleSize: [12, 24],
+    bodySize: [11, 22],
+    thumbSize: [40, 120],
+    rowGap: [4, 28],
+    sidebarWidth: [180, 400]
+  };
   const MESSAGE = 'shd:set-setting';
   let tail = Promise.resolve();
+
+  function validValue(key, value) {
+    if (!Object.hasOwn(DEFAULTS, key)) return false;
+    if (Object.hasOwn(RANGES, key)) {
+      const [min, max] = RANGES[key];
+      return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+    }
+    return typeof value === 'boolean';
+  }
 
   // One writer in the extension background owns read-modify-write across all tabs.
   function write(key, value) {
     const run = async () => {
-      if (!Object.hasOwn(DEFAULTS, key) ||
-          (key === 'theme' ? !THEMES.includes(value) : typeof value !== 'boolean')) {
+      if (!validValue(key, value)) {
         throw new Error('Invalid Sheddit preference');
       }
       const { settings } = await chrome.storage.sync.get('settings');
@@ -38,5 +53,5 @@ SHD.preferences = (() => {
     }
   }
 
-  return { DEFAULTS, THEMES, MESSAGE, write, set };
+  return { DEFAULTS, RANGES, MESSAGE, write, set };
 })();

@@ -128,11 +128,11 @@ async function until(page, fn, { timeout = 15000, step = 100 } = {}) {
     `header=${listing.header} sidebar=${listing.sidebar}`);
   check('pagination sentinel is attached', listing.sentinel);
 
-  check('old-reddit.css is delivered by the manifest',
-    listing.titleFontSize === '16px' && listing.titleColor === 'rgb(0, 0, 255)',
+  check('old-reddit.css is delivered by the manifest (compact split palette)',
+    listing.titleFontSize === '18px' && listing.titleColor === 'rgb(139, 184, 255)',
     `font-size ${listing.titleFontSize}, color ${listing.titleColor}`);
-  check('the page background comes from the skin',
-    listing.bodyBg === 'rgb(218, 224, 230)', listing.bodyBg);
+  check('the page background comes from the compact split skin',
+    listing.bodyBg === 'rgb(16, 19, 24)', listing.bodyBg);
   check('suppress.css is delivered by the manifest and hides the native tree',
     listing.nativeOpacity === '0' && listing.nativeVis === 'hidden' &&
     listing.nativeEvents === 'none',
@@ -212,13 +212,25 @@ async function until(page, fn, { timeout = 15000, step = 100 } = {}) {
       gateTrace.filter(e => e.active && e.loading).length === 0);
     await pageF.close();
 
+    const pageEStream = await browser.newPage();
+    await pageEStream.goto(origin + PATHS.earlyStream, { waitUntil: 'domcontentloaded' });
+    await until(pageEStream, () => !!document.querySelector('#shd-root .thing.link'));
+    const earlyTrace = (await pageEStream.evaluate(() => window.__shdGateTrace)) || [];
+    const earlyRevealAt = (earlyTrace.find(e => e.active) || {}).t;
+    const earlyFlashes = earlyTrace.filter(e => !e.gate && !e.active);
+    check('streamed posts render before the HTML stream finishes (document_start)',
+      typeof earlyRevealAt === 'number' && earlyRevealAt < 1000,
+      `early reveal at ${earlyRevealAt}ms`);
+    check('...with zero flashes from first paint to reveal',
+      earlyFlashes.length === 0, `blackout dropped at ${JSON.stringify(earlyFlashes.map(e => e.t))}ms`);
+    await pageEStream.close();
+
     const pageO = await browser.newPage();
     await pageO.goto(origin + PATHS.slowStreamOther, { waitUntil: 'domcontentloaded' });
     const otherTrace = (await pageO.evaluate(() => window.__shdGateTrace)) || [];
-    const drop = otherTrace.find(e => !e.gate);
-    check('an unhandled route still unblanks at the first tick, not at stream end',
-      !!drop && drop.t > 1300 && drop.t < 2400,
-      `gate dropped at ${drop && drop.t}ms — bug 36's protection must survive the hold`);
+    check('an unhandled route is never blanked at all',
+      otherTrace.every(e => !e.gate),
+      `gate appeared at ${JSON.stringify(otherTrace.filter(e => e.gate).map(e => e.t))}ms on an unhandled route`);
     /* The counterweight, and the same rule as the hold it accompanies: on a route we are
        about to hand back, our own text must never land on Reddit's page. */
     check('...and never shows our loading line over a page we do not take',
@@ -237,53 +249,25 @@ async function until(page, fn, { timeout = 15000, step = 100 } = {}) {
    * document_idle — the adverse order — so here a tie loses and the theme silently does
    * nothing. Same shape as the pagination bug: green in the harness, broken when installed.
    * ================================================================== */
-  console.log('\n\x1b[1mPACKED EXTENSION — THEMES\x1b[0m');
+  console.log('\n\x1b[1mPACKED EXTENSION — NIGHT THEME & SETTINGS\x1b[0m');
   {
-    await page.click('.shd-theme-btn[data-theme="night"]');
     const themed = await page.evaluate(() => {
       const title = document.querySelector('#shd-root a.title');
       return {
         attr: document.documentElement.getAttribute('data-shd-theme'),
         bodyBg: getComputedStyle(document.body).backgroundColor,
         titleColor: getComputedStyle(title).color,
-        sheets: [...document.styleSheets].length
+        themeBtns: document.querySelectorAll('.shd-theme-btn').length,
+        settingsBtn: !!document.querySelector('#shd-header .shd-settings-toggle')
       };
     });
-    check('clicking a theme button applies it', themed.attr === 'night', themed.attr);
-    check('the palette beats the base block despite loading BEFORE it',
-      themed.bodyBg === 'rgb(15, 17, 21)' && themed.titleColor === 'rgb(127, 176, 255)',
-      `bg ${themed.bodyBg}, link ${themed.titleColor} — themes.css arrives at document_start, ` +
-      `old-reddit.css at document_idle, so this rides entirely on specificity`);
-
-    /* Persistence, through the real chrome.storage.sync rather than a shim, and read back
-       by the document_start preload rather than by the pipeline.
-       NB: SHD lives in the isolated world, so page.evaluate() cannot reach it from here —
-       the whole exercise has to be driven through the buttons, exactly as a user would.
-       That is the same wall the paginator hit; it is not a limitation to work around.
-       The write is a storage round trip with no observable completion from this side, so
-       reload-and-look is retried rather than slept on. */
-    async function reloadAndRead() {
-      await page.goto(origin + PATHS.listing, { waitUntil: 'domcontentloaded' });
-      await until(page, () => !!document.querySelector('#shd-root .thing.link'));
-      return page.evaluate(() => ({
-        attr: document.documentElement.getAttribute('data-shd-theme'),
-        bodyBg: getComputedStyle(document.body).backgroundColor,
-        pressed: document.querySelector('.shd-theme-btn.selected')?.getAttribute('data-theme')
-      }));
-    }
-    let persisted = await reloadAndRead();
-    for (let i = 0; i < 10 && persisted.attr !== 'night'; i++) persisted = await reloadAndRead();
-
-    check('the choice survives a reload', persisted.attr === 'night' &&
-      persisted.bodyBg === 'rgb(15, 17, 21)', JSON.stringify(persisted));
-    check('and the header comes back with the right button pressed',
-      persisted.pressed === 'night', persisted.pressed);
-
-    // Back to the default, so nothing below inherits a dark page.
-    await page.click('.shd-theme-btn[data-theme="classic"]');
-    const restored = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    check('switching back restores the classic palette', restored === 'rgb(218, 224, 230)', restored);
-    check('no page errors while theming', pageErrors.length === 0, pageErrors.join(' | '));
+    check('night is applied by default with no multi-theme buttons',
+      themed.attr === 'night' && themed.themeBtns === 0 && themed.settingsBtn,
+      JSON.stringify(themed));
+    check('the night palette paints the page',
+      themed.bodyBg === 'rgb(16, 19, 24)' && themed.titleColor === 'rgb(139, 184, 255)',
+      `bg ${themed.bodyBg}, link ${themed.titleColor}`);
+    check('no page errors while checking night theme', pageErrors.length === 0, pageErrors.join(' | '));
   }
 
   /* ================================================================== *
@@ -1325,7 +1309,7 @@ async function until(page, fn, { timeout = 15000, step = 100 } = {}) {
         strip: !!document.querySelector('#shd-root .shd-timemenu'),
         // The report's actual complaint, in one number: the whole shell went with the
         // posts. These are the pieces that were missing from the screenshot.
-        chrome: ['#shd-header .shd-themebar', '#shd-root .shd-tabmenu-wrap',
+        chrome: ['#shd-header .shd-controls', '#shd-root .shd-tabmenu-wrap',
                  '#shd-root .shd-timemenu', '#shd-sidebar'].filter(vis).length,
         // Our stylesheet actually resolved: the page ground is the theme's, not Reddit's.
         ground: getComputedStyle(document.body).backgroundColor
@@ -1651,20 +1635,20 @@ async function until(page, fn, { timeout = 15000, step = 100 } = {}) {
     const options = await browser.newPage();
     await options.goto(`chrome-extension://${extensionId}/options/options.html`);
     await page.goto(origin + PATHS.listing, { waitUntil: 'domcontentloaded' });
-    await until(page, () => !!document.querySelector('#shd-header .shd-theme-btn'));
+    await until(page, () => !!document.querySelector('#shd-header .shd-nsfw-btn'));
     await Promise.all([
       options.evaluate(() => document.querySelector('[data-k="inlineVideo"]').click()),
-      page.click('.shd-theme-btn[data-theme="night"]')
+      page.click('#shd-header .shd-nsfw-btn')
     ]);
     const deadline = Date.now() + 5000;
     let settings;
     do {
       settings = await options.evaluate(async () => (await chrome.storage.sync.get('settings')).settings);
-      if (settings?.inlineVideo === false && settings.theme === 'night') break;
+      if (settings?.inlineVideo === false && settings.showNsfwThumbnails === true) break;
       await settle(20);
     } while (Date.now() < deadline);
     check('options and content-script writes both survive through the real background writer',
-      settings?.inlineVideo === false && settings.theme === 'night', JSON.stringify(settings));
+      settings?.inlineVideo === false && settings.showNsfwThumbnails === true, JSON.stringify(settings));
     await options.close();
   }
 

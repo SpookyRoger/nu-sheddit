@@ -77,7 +77,7 @@ check('no unmapped floats (add new floats to FLOAT_CONTAINERS)',
    expando shipped exactly this: [-] silently did nothing (reported from a real machine).
    Every selector listed is one the source toggles via `hidden`; whenever it declares
    display at all, it must re-assert display:none for its [hidden] state. */
-const HIDDEN_TOGGLED = ['.expando', '.shd-selfpost .shd-image-el', '.shd-account-menu'];
+const HIDDEN_TOGGLED = ['.expando', '.shd-selfpost .shd-image-el', '.shd-account-menu', '.shd-settings-menu'];
 for (const sel of HIDDEN_TOGGLED) {
   if (!has(sel, 'display')) continue;
   check(`${sel} is hidden-toggled, so its display rule needs a [hidden] counterpart`,
@@ -251,6 +251,7 @@ const BASE_THEME = (THEME_JS.match(/const DEFAULT = '([a-z0-9-]+)'/) || [])[1];
    Now the default is "required", and skipping one is a deliberate entry in EXEMPT below. */
 const NOT_A_COLOUR = [
   '--shd-font', '--shd-title-font', '--shd-title-size', '--shd-title-weight',
+  '--shd-body-size', '--shd-thumb-size',
   '--shd-radius', '--shd-shadow', '--shd-thread-style',
   '--shd-row-gap', '--shd-body-line', '--shd-selftext-radius'
 ];
@@ -276,37 +277,22 @@ const themeRules = rules(THEME_CSS);
 const blockFor = (sel) => themeRules.filter(r => r.selector === sel).map(r => r.body).join(';');
 const paletteOf = (id) => blockFor(`html.shd-active[data-shd-theme="${id}"]`);
 
-check('every theme in themes.js is spelled the same way in themes.css',
-  themeIds.length > 1 && themeIds.every(id => THEME_CODE.includes(`[data-shd-theme="${id}"]`)),
+check('night is the sole registered theme',
+  themeIds.length === 1 && themeIds[0] === 'night',
   `registry: ${themeIds.join(',')}`);
 
 const cssIds = [...new Set([...THEME_CODE.matchAll(/\[data-shd-theme="([a-z0-9-]+)"\]/g)].map(m => m[1]))];
-check('no palette in themes.css is missing its button in themes.js',
+check('no extra palette in themes.css beyond registered themes',
   cssIds.every(id => themeIds.includes(id)),
   `unreachable: ${cssIds.filter(id => !themeIds.includes(id)).join(', ')}`);
 
-check('the base theme is the one old-reddit.css declares (no palette block of its own)',
-  !!BASE_THEME && themeIds.includes(BASE_THEME) && paletteOf(BASE_THEME) === '',
+check('the base theme is night (palette lives in old-reddit.css)',
+  BASE_THEME === 'night' && paletteOf('night') === '',
   `base: ${BASE_THEME}`);
 
-for (const id of themeIds) {
-  /* --shd-blank has to sit OUTSIDE .shd-active: it colours the pre-render blackout, and
-     .shd-active is not added until we have already rendered. */
-  check(`${id} colours the pre-render blackout`,
-    /--shd-blank\s*:/.test(blockFor(`html[data-shd-theme="${id}"]`)),
-    'needs --shd-blank in an html[data-shd-theme] rule, not under .shd-active');
-  check(`${id} has a swatch on its button`,
-    new RegExp(`\\.shd-theme-btn\\[data-theme="${id}"\\][^{]*\\.shd-swatch`).test(THEME_CODE));
-
-  if (id === BASE_THEME) continue;
-  const palette = paletteOf(id);
-  const missing = REQUIRED_TOKENS.filter(t => !new RegExp(`(^|;|\\s)${t}\\s*:`).test(palette));
-  check(`${id} defines every colour token (no silent fallback to classic)`,
-    missing.length === 0, `missing: ${missing.join(', ')}`);
-  const trespass = LAYOUT_TOKENS.filter(t => new RegExp(`(^|;|\\s)${t}\\s*:`).test(palette));
-  check(`${id} leaves the layout metrics alone`,
-    trespass.length === 0, `a theme must not set: ${trespass.join(', ')}`);
-}
+check('night colours the pre-render blackout',
+  /--shd-blank\s*:/.test(blockFor('html[data-shd-theme="night"]')),
+  'needs --shd-blank in an html[data-shd-theme="night"] rule, not under .shd-active');
 
 /* Palettes only. A structural rule hiding in themes.css would sit outside every check
    above — no float containment, no flex-wrap requirement, no column arithmetic. */
