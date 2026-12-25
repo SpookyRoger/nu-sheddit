@@ -51,8 +51,7 @@ account, or acting as an appointed representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the
-community leaders responsible for enforcement at **kookaburrabarrel@proton.me**, or by using
-GitHub's [report abuse](https://github.com/contact/report-abuse) form.
+community leaders responsible for enforcement by using GitHub's [report abuse](https://github.com/contact/report-abuse) form.
 
 All complaints will be reviewed and investigated promptly and fairly.
 

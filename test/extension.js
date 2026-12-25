@@ -1636,9 +1636,16 @@ async function until(page, fn, { timeout = 15000, step = 100 } = {}) {
     await options.goto(`chrome-extension://${extensionId}/options/options.html`);
     await page.goto(origin + PATHS.listing, { waitUntil: 'domcontentloaded' });
     await until(page, () => !!document.querySelector('#shd-header .shd-nsfw-btn'));
+    // A real click waits on rendering, and a tab behind the options page never renders.
+    await page.bringToFront();
+    // Clicked by position: the options write redraws the header, detaching any held node.
+    const at = await page.evaluate(() => {
+      const r = document.querySelector('#shd-header .shd-nsfw-btn').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
     await Promise.all([
       options.evaluate(() => document.querySelector('[data-k="inlineVideo"]').click()),
-      page.click('#shd-header .shd-nsfw-btn')
+      page.mouse.click(at.x, at.y)
     ]);
     const deadline = Date.now() + 5000;
     let settings;

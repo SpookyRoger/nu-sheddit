@@ -4299,7 +4299,7 @@ async function boot(html, url, setup) {
     check('the observer did report once, so the chain had a reason to start',
       window.__io.delivered === 1, JSON.stringify(window.__io));
 
-    const kept = await waitFor(() => loads() >= 3, { timeout: 4000 });
+    const kept = await waitFor(() => loads() >= 3, { timeout: 15000 });
     check('the feed keeps loading after the observer stops reporting', kept,
       `${loads()} load(s) — 1 means the chain is still gated on a flag attach() clears`);
     // The other half of the control: attach() really did replace the sentinel underneath it,

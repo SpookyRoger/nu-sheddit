@@ -4,8 +4,7 @@
 
 **Please do not open a public issue for a security problem.**
 
-Report Nu Sheddit issues privately to this repository’s maintainer. For issues in
-the original Sheddit, use [upstream private reporting](https://github.com/kookaburrabarrel/sheddit/security/advisories/new).
+Report Nu Sheddit issues privately to this repository’s maintainer.
 
 ## Supported versions
 

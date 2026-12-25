@@ -1,6 +1,6 @@
 # Nu Sheddit
 
-This Firefox extension renders modern Reddit in a classic layout. It is a derivative of [Sheddit](https://github.com/kookaburrabarrel/sheddit) 0.66.1, based on commit `20707c4`. The original history and [GPLv3 licence](LICENSE) are preserved. The upstream engineering notes and changelog describe the original project.
+This Firefox extension renders modern Reddit in a classic layout. It is a derivative of Sheddit 0.66.1 by kookaburrabarrel, based on commit `20707c4`. The original history and [GPLv3 licence](LICENSE) are preserved. The upstream engineering notes and changelog describe the original project.
 
 Nu Sheddit has its own Firefox ID. Disable the original extension before enabling this one to avoid having two renderers on the same page. Firefox keeps their preferences separate.
 

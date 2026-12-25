@@ -1272,6 +1272,18 @@ html.shd-active #shd-loading.shd-loading-over {
    nothing structural — list markers, tables, code layout stay Reddit's. The link and
    quote rules below must outrank this one, which is why all three carry !important and
    cascade order does the tie-breaking. */
+/* Reddit's utility classes also carry a fixed font size, which sits on the clone itself and
+   so beats anything inherited: the "Comment text" slider widened the box (its max-width is
+   in em) and left the words alone. Everything inside follows the box; headings and code
+   keep their proportions in em, so they grow with it too. */
+.usertext-body :not(h1, h2, h3, h4, h5, h6, pre, code, sup, sub, small) {
+  font-size: inherit !important;
+  line-height: inherit !important;
+}
+.usertext-body :is(h1, h2, h3, h4, h5, h6) { font-size: 1em !important; line-height: 1.3 !important; }
+.usertext-body h1 { font-size: 1.4em !important; }
+.usertext-body h2 { font-size: 1.25em !important; }
+.usertext-body h3 { font-size: 1.15em !important; }
 .usertext-body,
 .usertext-body :not(a) { color: var(--shd-text) !important; }
 .usertext-body blockquote,
@@ -1287,9 +1299,10 @@ html.shd-active #shd-loading.shd-loading-over {
 .usertext-body pre,
 .usertext-body code {
   font-family: Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: 0.86em !important;
   background: var(--shd-code-bg);
 }
+.usertext-body pre code { font-size: inherit !important; }
 .usertext-body blockquote {
   border-left: 2px solid var(--shd-quote-border);
   margin: 0 0 8px;
