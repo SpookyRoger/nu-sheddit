@@ -1,8 +1,8 @@
 # Changelog
 
 Sheddit is in **beta**, on the
-[Chrome Web Store](https://chromewebstore.google.com/detail/sheddit/jmphfpemcclbhpkanmlglmnggcjmpamc)
-and [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/sheddit/). Sections
+Chrome Web Store
+and Firefox Add-ons. Sections
 are builds, newest first; the top one is the version `manifest.json` carries today — which
 is why the current build is not named here, since a number written down in this paragraph
 goes stale on the next push and this one did. The

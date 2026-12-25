@@ -113,12 +113,12 @@ Reddit's own "over 18" button so the page works normally underneath the layout. 
 are signed in, Reddit records that answer against your account, exactly as it would had
 you clicked it yourself. The full description is in the privacy policy.
 The full policy is at
-https://github.com/kookaburrabarrel/sheddit/blob/main/PRIVACY.md
+https://github.com/SpookyRoger/nu-sheddit/blob/main/PRIVACY.md
 
 OPEN SOURCE
 
 GPL-3.0-or-later. The entire source, including the test suite the layout is checked
-against, is at https://github.com/kookaburrabarrel/sheddit — so every claim above is
+against, is at https://github.com/SpookyRoger/nu-sheddit — so every claim above is
 something you can verify rather than something you have to take on trust.
 
 Not affiliated with, endorsed by, or connected to Reddit, Inc. "Reddit" is a trademark
@@ -256,7 +256,7 @@ Then certify all three:
 **Privacy policy URL:**
 
 ```
-https://github.com/kookaburrabarrel/sheddit/blob/main/PRIVACY.md
+https://github.com/SpookyRoger/nu-sheddit/blob/main/PRIVACY.md
 ```
 
 This resolves only while the repository stays public. If it ever goes private the URL
@@ -385,7 +385,7 @@ zip, with the manifest derived by `firefoxManifest()` in `package-extension.js`.
 transform already answers the AMO-specific manifest questions, so they are decisions
 made once in code rather than in a form:
 
-- **Add-on id**: `sheddit@kookaburrabarrel.github.io`, an identifier in AMO's email-like
+- **Add-on id**: `nu-sheddit-8c2cf717@spookyroger.github.io`, an identifier in AMO's email-like
   format, not a mailbox. It is permanent — changing it after the first submission
   orphans every installed copy.
 - **Minimum version**: Firefox 140.0, and Firefox for Android 142.0 in a `gecko_android`

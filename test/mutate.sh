@@ -191,6 +191,10 @@ mutate "reserved gutter narrower than the rail" geometry \
   src/styles/old-reddit.css '  --shd-gutter: calc(var(--shd-side-w) + var(--shd-side-gap) * 2);' \
                             '  --shd-gutter: 300px;'
 
+mutate "the comment text slider widens the box and leaves the words alone" geometry \
+  src/styles/old-reddit.css '  font-size: inherit !important;
+  line-height: inherit !important;' ''
+
 mutate "comment [-] back on top of the vote arrows" geometry \
   src/styles/old-reddit.css '  left: 2px;
   top: 0;

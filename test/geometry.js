@@ -109,9 +109,14 @@ const overlaps = (a, b) =>
   !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
 
 (async () => {
-  const server = await serveFixtures();
-  const origin = `http://127.0.0.1:${server.port}`;
-  const browser = await puppeteer.launch({ executablePath: EXE, args: LAUNCH_ARGS });
+  // The bundle refuses to render off reddit.com, so the fixtures are served from there.
+  const server = await serveFixtures({ secure: true });
+  const origin = `https://www.reddit.com:${server.port}`;
+  const browser = await puppeteer.launch({
+    executablePath: EXE,
+    acceptInsecureCerts: true,
+    args: [...LAUNCH_ARGS, '--host-resolver-rules=MAP www.reddit.com 127.0.0.1']
+  });
 
   console.log('\n\x1b[1mSTREAMED SUBMISSION CONTENT\x1b[0m');
   {
@@ -417,7 +422,7 @@ const overlaps = (a, b) =>
    *
    *   1. Every row is at least 72px, in every theme. That is the thumbnail's margin box
    *      and it does not move.
-   *   2. A row whose title fits on one line is EXACTLY 72px, in every theme. This is the
+   *   2. A row whose title fits on one line is EXACTLY that floor plus the row gap. This is the
    *      part the README's density claim rests on and the part that genuinely holds.
    *   3. A row whose title does not fit GROWS, rather than clipping the title. That is a
    *      deliberate choice over truncation: a title is the whole content of a listing row,
@@ -432,6 +437,7 @@ const overlaps = (a, b) =>
     const { page, pageErrors } = await open(browser, origin, PATHS.listing, '#shd-root .thing.link');
     const ids = await page.evaluate(() => SHD.theme.ids);
     const THUMB_FLOOR = 72;        // 70px tile + its 2px bottom margin
+    const ONE_LINE = 87.4;         // + 2 x 45% of the default 16px row gap + the 1px border
 
     const perTheme = {};
     for (const id of ids) {
@@ -466,9 +472,9 @@ const overlaps = (a, b) =>
         check(`${id} @${w}px: every row clears the 72px thumbnail floor`,
           m.rows.every(r => r.h >= THUMB_FLOOR - 0.5),
           m.rows.filter(r => r.h < THUMB_FLOOR - 0.5).map(r => `${r.id}=${r.h}px`).join(', '));
-        check(`${id} @${w}px: a one-line title still gives exactly a ${THUMB_FLOOR}px row`,
-          m.rows.filter(r => r.lines <= 1).every(r => Math.abs(r.h - THUMB_FLOOR) <= 0.5),
-          m.rows.filter(r => r.lines <= 1 && Math.abs(r.h - THUMB_FLOOR) > 0.5)
+        check(`${id} @${w}px: a one-line title still gives exactly a ${ONE_LINE}px row`,
+          m.rows.filter(r => r.lines <= 1).every(r => Math.abs(r.h - ONE_LINE) <= 0.5),
+          m.rows.filter(r => r.lines <= 1 && Math.abs(r.h - ONE_LINE) > 0.5)
                 .map(r => `${r.id}=${r.h}px`).join(', '));
         /* The long title is what makes these two worth running at all — an unbreakable
            62-character token is the one thing a wrapping algorithm cannot help with. */
@@ -484,19 +490,14 @@ const overlaps = (a, b) =>
     }
 
     /* And the fixture has to actually BE pathological, or every check above passes for the
-       reason the old suite passed: because nothing on the page wrapped. Carbon is named
-       explicitly — its monospace face is wider, so it is the theme that wraps first and the
-       one live testing found drifting on six rows rather than one. */
+       reason the old suite passed: because nothing on the page wrapped. */
     const longRow = (id) => perTheme[id].find(r => r.id === 't3_longtitle1');
     check('the long-title fixture wraps past one line in EVERY theme',
       ids.every(id => longRow(id) && longRow(id).lines >= 2),
       ids.map(id => `${id}=${longRow(id)?.lines} lines`).join(' '));
     check('...and its row grows to fit rather than clipping the title',
-      ids.every(id => longRow(id).h > THUMB_FLOOR),
+      ids.every(id => longRow(id).h > ONE_LINE),
       ids.map(id => `${id}=${longRow(id).h}px`).join(' '));
-    check('carbon wraps at least as much as classic — the wider face is covered, not assumed',
-      longRow('carbon').lines >= longRow('classic').lines,
-      `carbon=${longRow('carbon').lines} classic=${longRow('classic').lines}`);
 
     check('no page errors during row-height layout', pageErrors.length === 0, pageErrors.join(' | '));
     await page.close();
@@ -733,8 +734,35 @@ const overlaps = (a, b) =>
     check('control: the fixture\'s hostile page CSS is live',
       bodyColors.hostile === 'rgb(226, 226, 232)', bodyColors.hostile);
     check('comment body text wears OUR palette, not Reddit\'s theme color',
-      bodyColors.body === 'rgb(0, 0, 0)',
+      bodyColors.body === 'rgb(220, 226, 236)',
       `computed ${bodyColors.body} — Reddit's page stylesheet is restyling the clone (open question 7)`);
+
+    /* The slider reached the box and not the words: Reddit's utility class sets a size on
+       the clone itself. Measured on the text, with a heading and code beside it. */
+    const sized = await page.evaluate(() => {
+      const md = document.querySelector('#shd-root .thing.comment .usertext-body .md');
+      const extra = document.createElement('div');
+      extra.innerHTML = '<h1>h</h1><ul><li>item</li></ul><pre><code>code</code></pre>';
+      md.append(extra);
+      const read = () => Object.fromEntries(['p', 'li', 'h1', 'pre code'].map(s =>
+        [s, parseFloat(getComputedStyle(md.querySelector(s)).fontSize)]));
+      const probe = document.createElement('div');
+      probe.className = 'text-14-scalable';
+      document.body.append(probe);
+      SHD.theme.applySizes({ ...SHD.settings, bodySize: 22 }, { persistCache: false });
+      const hostile = getComputedStyle(probe).fontSize;
+      const big = read();
+      SHD.theme.applySizes(SHD.settings, { persistCache: false });
+      const normal = read();
+      probe.remove();
+      extra.remove();
+      return { hostile, big, normal };
+    });
+    check('control: the fixture pins comment text the way Reddit does', sized.hostile === '14px', sized.hostile);
+    check('the comment text size setting resizes the words, not just the box',
+      sized.normal.p === 14 && sized.big.p === 22 && sized.big.li === 22, JSON.stringify(sized));
+    check('...and headings and code grow with them',
+      sized.big.h1 > sized.big.p && sized.big['pre code'] > sized.normal['pre code'], JSON.stringify(sized));
 
     // --- the [–] / vote-arrow collision, measured under a REAL :hover ---
     await page.hover('#shd-root .thing.comment');

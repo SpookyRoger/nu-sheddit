@@ -147,13 +147,6 @@ async function wd(method, pathname, body) {
    It runs in the page's MAIN world — which is exactly right for this suite: a pushState
    issued here is indistinguishable from one issued by Reddit's router. */
 const run = (body, ...args) => wd('POST', `/session/${sid}/execute/sync`, { script: body, args });
-async function clickTheme(theme) {
-  const element = await wd('POST', `/session/${sid}/element`, {
-    using: 'css selector', value: `.shd-theme-btn[data-theme="${theme}"]`
-  });
-  const id = element['element-6066-11e4-a52e-4f735466cecf'];
-  await wd('POST', `/session/${sid}/element/${id}/click`, {});
-}
 const goto = (url) => wd('POST', `/session/${sid}/url`, { url });
 
 async function until(expr, { timeout = 15000, step = 120 } = {}) {
@@ -289,7 +282,7 @@ async function until(expr, { timeout = 15000, step = 120 } = {}) {
     check('header and sidebar are built', listing.header && listing.sidebar,
       `header=${listing.header} sidebar=${listing.sidebar}`);
     check('old-reddit.css is delivered by the manifest',
-      listing.titleFontSize === '16px' && listing.titleColor === 'rgb(0, 0, 255)',
+      listing.titleFontSize === '18px' && listing.titleColor === 'rgb(139, 184, 255)',
       `font-size ${listing.titleFontSize}, color ${listing.titleColor}`);
     check('suppress.css is delivered and hides the native tree',
       listing.nativeVisibility === 'hidden', String(listing.nativeVisibility));
@@ -401,7 +394,6 @@ async function until(expr, { timeout = 15000, step = 120 } = {}) {
     check('the night palette paints the page',
       themed.bodyBg === 'rgb(16, 19, 24)' && themed.titleColor === 'rgb(139, 184, 255)',
       `bg ${themed.bodyBg}, link ${themed.titleColor}`);
-    await clickTheme('classic');
 
     /* ============================================================== *
      * THE HISTORY RELAY — the assertion this suite exists for

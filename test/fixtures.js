@@ -359,6 +359,7 @@ const REDDIT_PAGE_CSS = `<style id="reddit-page-css">
   .md, .md * { color: rgb(226, 226, 232); }
   .rounded-2 { border-radius: 8px; }
   .pb-2xs { padding-bottom: 4px; }
+  .text-14-scalable, .md p { font-size: 14px; line-height: 20px; }
 </style>`;
 
 /**
